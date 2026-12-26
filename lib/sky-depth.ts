@@ -36,3 +36,19 @@ export function easeView(current: number, target: number, deltaMs: number, reduc
   const offset = target + (current - target) * Math.exp(-deltaMs / 175);
   return Math.abs(offset - target) < .0001 ? target : offset;
 }
+
+// The fallback uses the projection of the illuminated part of a sphere.
+// Walk one limb from pole to pole and return along the terminator.
+export function fallbackMoon(phase: number) {
+  const direction = phase <= .5 ? 1 : -1;
+  const cosine = Math.cos(tau * phase);
+  const outline: ViewOffset[] = [];
+  for (const isLimb of [true, false]) {
+    for (let i = 0; i <= 24; i++) {
+      const angle = Math.PI * (isLimb ? i : 24 - i) / 24;
+      const dx = Math.sin(angle) * direction * (isLimb ? 1 : cosine);
+      outline.push([50 + 50 * dx, 50 - 50 * Math.cos(angle)]);
+    }
+  }
+  return { outline, visibility: Math.min(1, (1 - cosine) * 40) };
+}

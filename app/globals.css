@@ -52,7 +52,10 @@ a { color: inherit; text-underline-offset: 3px; }
   transform: translate(-50%, 50%); background: #fff9e7;
   box-shadow: 0 0 10px 4px #fff8db, 0 0 80px 35px #ffe59988;
 }
-.lunar { background: #e3ebfa; box-shadow: 0 0 32px #a8d6ff73; }
+.lunar {
+  width: min(8.6vh, 16.4vw);
+  background: radial-gradient(circle at 36% 40%, #fffde9, #e6e7e8 54%, #a2b3d0);
+}
 .hills, .hills::after {
   position: absolute; inset: auto 0 0; height: 28%;
   background: linear-gradient(#48597a, #131d31);

@@ -1,7 +1,7 @@
 "use client";
 
-import { useEffect, useRef, type CSSProperties, type RefObject } from "react";
-import { easeView, type ViewOffset } from "@/lib/sky-depth";
+import { useEffect, useMemo, useRef, type CSSProperties, type RefObject } from "react";
+import { easeView, fallbackMoon, type ViewOffset } from "@/lib/sky-depth";
 import { skyRenderer, type SkyFrame } from "@/lib/sky-renderer";
 
 type Driver = ReturnType<typeof skyRenderer>;
@@ -31,7 +31,7 @@ export default function SkyShader({ frame, viewpoint }: {
     if (!view) return;
     const motion = matchMedia("(prefers-reduced-motion: reduce)");
     let driver: Driver | undefined;
-    let maps: MoonMaps | undefined, closed = false;
+    let maps: MoonMaps | undefined, loadingMaps = false, closed = false;
     let raf = 0, previous = 0, elapsed = 0;
     let dirty = true, arc = 1;
     const minStep = 1000 / 20;
@@ -98,6 +98,23 @@ export default function SkyShader({ frame, viewpoint }: {
       driver = undefined;
       view!.dataset.ready = "false";
     }
+    function restoreMoon() {
+      if (maps) {
+        driver?.setMoon(...maps);
+        return;
+      }
+      if (loadingMaps) return;
+      loadingMaps = true;
+      Promise.all([decodeMoonMap("lroc_color_poles_1k.jpg"), decodeMoonMap("ldem_3_8bit.jpg")])
+        .then(images => {
+          if (closed) return;
+          maps = images;
+          driver?.setMoon(...images);
+          repaint();
+        })
+        .catch(() => { /* The procedural sphere still follows the lunar phase. */ })
+        .finally(() => { loadingMaps = false; });
+    }
     function start() {
       try {
         const gl = view!.getContext("webgl", {
@@ -106,7 +123,7 @@ export default function SkyShader({ frame, viewpoint }: {
         });
         if (!gl) return;
         driver = skyRenderer(gl);
-        if (maps) driver.setMoon(...maps);
+        restoreMoon();
         measure();
       } catch {
         // The CSS sky is always mounted, including on devices without WebGL.
@@ -122,16 +139,6 @@ export default function SkyShader({ frame, viewpoint }: {
     document.addEventListener("visibilitychange", visibility);
     motion.addEventListener("change", repaint);
     start();
-    if (driver) {
-      Promise.all([decodeMoonMap("lroc_color_poles_1k.jpg"), decodeMoonMap("ldem_3_8bit.jpg")])
-        .then(images => {
-          if (closed) return;
-          maps = images;
-          driver?.setMoon(...images);
-          repaint();
-        })
-        .catch(() => { /* The procedural sphere still follows the lunar phase. */ });
-    }
 
     return () => {
       closed = true;
@@ -149,13 +156,21 @@ export default function SkyShader({ frame, viewpoint }: {
   const position = (x: number, y: number, opacity: number): CSSProperties => ({
     left: x * 100 + "%", opacity, ["--altitude" as string]: (y - .252) * 100 + "%",
   });
-  const glow = Math.max(0, 1 - Math.abs(frame.sunY - .252) * 9);
+  const moon = useMemo(() => {
+    const { outline, visibility } = fallbackMoon(frame.phase);
+    const points = outline.map(([x, y]) => x.toFixed(2) + "% " + y.toFixed(2) + "%");
+    return { clipPath: "polygon(" + points.join(", ") + ")", visibility };
+  }, [frame.phase]);
+  const glow = Math.max(0, 1 - Math.abs(frame.sunY - .252) * 9) * Math.min(1, 4 * frame.day);
   return (
     <div className="horizon" aria-hidden="true">
       <div className="light-sky" style={{ opacity: frame.day }} />
       <div className="dusk" style={{ opacity: glow }} />
       <div className="orb solar" style={position(frame.sunX, frame.sunY, Math.min(1, 2 * frame.day))} />
-      <div className="orb lunar" style={position(frame.moonX, frame.moonY, 1 - frame.day)} />
+      <div className="orb lunar" style={{
+        ...position(frame.moonX, frame.moonY, (1 - frame.day) * moon.visibility),
+        clipPath: moon.clipPath,
+      }} />
       <div className="hills" />
       <canvas ref={canvas} />
     </div>

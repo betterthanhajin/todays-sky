@@ -64,7 +64,7 @@ void main() {
   vec3 light=normalize(vec3((lamp.x-.5)*ratio.x,max(.075,lamp.y-horizon),.78));
   float forward=max(0.,dot(ray,light));
   float rim=pow(forward,28.)*mix(moonlight,1.,solar);
-  float warmth=exp(-abs(sunH)*10.)*(.54+.46*exp(-abs(sun.x-uv.x)*ratio.x*3.));
+  float warmth=solarFade()*exp(-abs(sunH)*10.)*(.54+.46*exp(-abs(sun.x-uv.x)*ratio.x*3.));
   float grey=smoothstep(.55,.98,clouds);
   vec3 lit=mix(vec3(.15,.207,.326)+vec3(.18,.24,.32)*moonlight*(.34+.66*rim),
     vec3(1.07,1.065,1.036),smoothstep(.03,.96,day));

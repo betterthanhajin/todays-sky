@@ -93,7 +93,7 @@ vec3 nightSky(vec2 q, vec2 lunar, float up) {
   if(d<r+edge) {
     vec2 disk=lunar/max(d,r);
     vec3 surface=moonSurface(disk,night+halo*a*.13);
-    float limb=(1.-smoothstep(r-edge,r+edge,d))*above;
+    float limb=(1.-smoothstep(r-edge,r+edge,d))*above*smoothstep(0.,.0125,illumination);
     sky=mix(sky,surface,limb);
   }
   return sky;

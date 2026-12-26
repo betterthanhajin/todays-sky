@@ -57,3 +57,13 @@ test('the spherical surface and relief maps are bundled with local attribution',
     assert.ok(jpeg.length < 160000);
   }
 });
+
+test('the fallback masks a new moon and lights opposite sides for the two quarters', () => {
+  for (const phase of [0, 1]) assert.equal(scene.fallbackMoon(phase).visibility, 0);
+  assert.equal(scene.fallbackMoon(.5).visibility, 1);
+  const xValues = phase => scene.fallbackMoon(phase).outline.map(([x]) => x);
+  assert.ok(Math.min(...xValues(.25)) >= 50 - 1e-8);
+  assert.ok(Math.max(...xValues(.75)) <= 50 + 1e-8);
+  assert.equal(Math.min(...xValues(.5)), 0);
+  assert.equal(Math.max(...xValues(.5)), 100);
+});

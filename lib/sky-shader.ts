@@ -16,6 +16,9 @@ uniform sampler2D noiseMap;
 const float horizon = .252;
 
 float sat(float v) { return clamp(v, 0., 1.); }
+// The vertical arc is shortened on phones. Keep the end of twilight tied
+// to local daylight, independent of the projected distance to the ridge.
+float solarFade() { return smoothstep(0.,.28,day); }
 float hash(vec2 p) {
   vec3 v = fract(vec3(p.xyx) * vec3(.1031, .1030, .0973));
   v += dot(v, v.yzx + 33.33);
@@ -64,9 +67,9 @@ void main() {
   vec2 lunar=(uv-moon)*ratio;
   float dist=length(solar);
   float sunH=sun.y-horizon;
-  float twilight=exp(-abs(sunH)*13.);
-  float blueHour=exp(-abs(sunH+.061)*23.);
-  float visible=smoothstep(-.083,.025,sunH);
+  float twilight=exp(-abs(sunH)*13.)*solarFade();
+  float blueHour=exp(-abs(sunH+.061)*23.)*smoothstep(0.,.12,day);
+  float visible=smoothstep(-.083,.025,sunH)*solarFade();
   float strength=smoothstep(-.17,.18,sunH);
   float height=sat(up/.748);
   float haze=exp(-max(0.,up)*4.1);
@@ -88,7 +91,7 @@ void main() {
   vec3 sunColor=mix(vec3(1.,.59,.24),vec3(1.,.96,.86),smoothstep(-.05,.18,sunH));
   sky+=sunColor*solarGlow*visible;
   float sunRadius=mix(.023,.016,strength);
-  sky=mix(sky,max(sky,vec3(1.4,1.29,1.05)),(1.-smoothstep(sunRadius-.001,sunRadius+.001,dist))*smoothstep(-.036,-.01,sunH));
+  sky=mix(sky,max(sky,vec3(1.4,1.29,1.05)),(1.-smoothstep(sunRadius-.001,sunRadius+.001,dist))*smoothstep(-.036,-.01,sunH)*solarFade());
 
   // Cloud RGB is premultiplied, so a bright point behind a bank dims
   // in proportion to its remaining light transmission.
