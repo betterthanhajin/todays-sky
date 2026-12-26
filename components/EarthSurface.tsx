@@ -46,7 +46,7 @@ export default function EarthSurface({ frame, onSurface }: {
       if (layer?.firstElementChild && layer.firstElementChild !== canvas) return;
       const cpu = document.createElement("canvas");
       const surface = images[0].naturalWidth ? images[0] : undefined;
-      const driver = earthFallback(cpu, surface);
+      const driver = earthFallback(cpu, surface, images[1]);
       if (driver) show(cpu, driver, surface ? "map" : "grid");
       else onSurface("pins");
     }

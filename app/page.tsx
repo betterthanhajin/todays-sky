@@ -72,6 +72,9 @@ export default function Home() {
     locating, notice, locate, cancelLocate, selectPlace, isDefault, isDevice, retry } = useSky();
   const [searchSession, setSearchSession] = useState(0);
   const [globeOpen, setGlobeOpen] = useState(false);
+  const [nightMap, setNightMap] = useState(false);
+  const globeTitle = useRef<HTMLHeadingElement>(null);
+  const direct = useRef(false);
   const [Globe, setGlobe] = useState<typeof import("@/components/Globe").default | null>(null);
   const [loadFailed, setLoadFailed] = useState(false);
   const launch = useRef<HTMLButtonElement>(null);
@@ -113,17 +116,41 @@ export default function Home() {
   }
 
   useEffect(() => {
-    if (globeOpen) back.current?.focus({ preventScroll: true });
-    else if (dialog.current?.open) launch.current?.focus();
+    // A normal visit still starts on the sky. Only explicit globe links
+    // enter the location picker on first load.
+    const mode = new URLSearchParams(window.location.search).get("globe");
+    if (mode !== "1" && mode !== "2") return;
+    const start = requestAnimationFrame(() => {
+      if (!dialog.current || dialog.current.open) return;
+      direct.current = true;
+      setNightMap(mode === "2");
+      setGlobeOpen(true);
+      dialog.current.showModal();
+    });
+    return () => cancelAnimationFrame(start);
+  }, []);
+
+  useEffect(() => {
+    if (globeOpen) {
+      const control = direct.current ? globeTitle.current : back.current;
+      direct.current = false;
+      control?.focus({ preventScroll: true });
+    } else if (dialog.current?.open) launch.current?.focus();
   }, [globeOpen]);
+
+  useEffect(() => {
+    if (!globeOpen || Globe || loadFailed) return;
+    let active = true;
+    import("@/components/Globe")
+      .then(module => { if (active) setGlobe(() => module.default); })
+      .catch(() => { if (active) setLoadFailed(true); });
+    return () => { active = false; };
+  }, [globeOpen, Globe, loadFailed]);
 
   function explore() {
     if (locating) cancelLocate();
-    setGlobeOpen(true);
     setLoadFailed(false);
-    if (!Globe) import("@/components/Globe")
-      .then(module => setGlobe(() => module.default))
-      .catch(() => setLoadFailed(true));
+    setGlobeOpen(true);
   }
 
   function visit(target?: SkyPlace) {
@@ -220,10 +247,14 @@ export default function Home() {
             <button tabIndex={0} ref={back} aria-label="위치 검색으로 돌아가기" onClick={() => setGlobeOpen(false)}>
               <Icon name="left" />검색
             </button>
-            <h2 id="globe-title">지구본</h2>
+            <div className="globe-modes" role="group" aria-label="지도 보기 방식">
+              <h2 id="globe-title" ref={globeTitle} className="sr-only" tabIndex={-1}>지구본</h2>
+              <button type="button" tabIndex={0} aria-pressed={!nightMap} onClick={() => setNightMap(false)}>위성</button>
+              <button type="button" tabIndex={0} aria-pressed={nightMap} onClick={() => setNightMap(true)}>야경</button>
+            </div>
             <button tabIndex={0} className="close" aria-label="닫기" onClick={() => dialog.current?.close()}><Icon name="close" /></button>
           </div>
-          {Globe ? <Globe current={place} clock={clock} zone={deviceZone ? undefined : zone} onPick={city => {
+          {Globe ? <Globe nightMap={nightMap} current={place} clock={clock} zone={deviceZone ? undefined : zone} onPick={city => {
             if (city) visit(city);
             else {
               choose(null);

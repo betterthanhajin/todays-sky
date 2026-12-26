@@ -44,7 +44,8 @@ function Destination({ city, clock, distance, waiting, visit }: {
   </div>;
 }
 
-export default function Globe({ current, clock, zone, onPick }: {
+export default function Globe({ current, clock, zone, onPick, nightMap }: {
+  nightMap: boolean;
   current: Place; clock: Date | null; zone?: string; onPick: (city?: SkyPlace) => void;
 }) {
   const scene = useRef<HTMLDivElement>(null);
@@ -63,8 +64,8 @@ export default function Globe({ current, clock, zone, onPick }: {
   const { view, center, zoomBy, handlers } = useGlobeView(current, base, interrupt, pick);
   const radius = base * view.zoom;
   const frame = useMemo(() => ({
-    axes: cameraAxes(view), sun: sunlight(clock?.getTime() ?? 0), radius, width, height,
-  }), [view, clock, radius, width, height]);
+    nightMap, axes: cameraAxes(view), sun: sunlight(clock?.getTime() ?? 0), radius, width, height,
+  }), [nightMap, view, clock, radius, width, height]);
   const pins = radius ? pinLayout(cities ?? [], selected, view, width, height, radius) : [];
 
   useEffect(() => {

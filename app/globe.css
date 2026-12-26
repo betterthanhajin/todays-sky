@@ -227,3 +227,30 @@ dialog.is-globe::backdrop { background: var(--base); backdrop-filter: none; }
     overscroll-behavior-y: contain;
   }
 }
+
+.globe-modes {
+  display: inline-flex;
+  align-items: center;
+  border-radius: 32px;
+  padding: 2px;
+  border: 1px solid #ffffff20;
+  background: #ffffff06;
+  min-height: 44px;
+}
+.globe-modes button {
+  border-radius: 32px;
+  justify-self: center;
+  min-width: 69px;
+  padding-inline: 14px;
+  font-weight: 500;
+  font-size: 14px;
+  color: #b6c6df;
+  min-height: 44px;
+}
+.globe-modes button[aria-pressed="true"] {
+  background: #ffffff24;
+  color: white;
+}
+@media (max-height: 430px) {
+  .globe-modes { padding: 0; border: 0; }
+}

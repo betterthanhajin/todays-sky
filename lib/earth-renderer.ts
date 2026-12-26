@@ -2,13 +2,13 @@ import { screenProgram, screenTriangle } from "./screen-pass";
 import type { Axes, Vector } from "./sky-globe";
 
 export type EarthFrame = {
-  axes: Axes; sun: Vector; width: number; height: number; radius: number;
+  nightMap: boolean; axes: Axes; sun: Vector; width: number; height: number; radius: number;
 };
 
 const fragment = `
 precision highp float;
 uniform vec2 size;
-uniform float radius;
+uniform float radius, nightMode;
 uniform vec3 east, north, front, sunlight;
 uniform sampler2D surface, lights, clouds;
 
@@ -22,6 +22,33 @@ vec3 sampleMap(sampler2D image, vec2 uv) {
   vec3 a = texture2D(image, uv).rgb;
   vec3 b = texture2D(image, across).rgb;
   return abs(uv.x - .5) > .42 ? b : a;
+}
+
+// Both maps use the same projection to keep the pins fixed during a switch.
+float ocean(vec3 ground) {
+  return smoothstep(.004, .058, ground.b - ground.g + .018 * (ground.b - ground.r));
+}
+vec3 nightChart(vec2 uv, vec3 ground, vec3 night, float z, float sun) {
+  vec2 delta = vec2(.16 / radius, .31 / radius);
+  float ocean0 = ocean(ground);
+  float l = ocean(sampleMap(surface, uv - vec2(delta.x, 0.)));
+  float r = ocean(sampleMap(surface, uv + vec2(delta.x, 0.)));
+  float u = ocean(sampleMap(surface, uv + vec2(0., delta.y)));
+  float d = ocean(sampleMap(surface, uv - vec2(0., delta.y)));
+  float coast = clamp(max(abs(l-r),abs(u-d)), .0, 1.);
+  float glow = pow(max(0., night.r - .62 * night.b), .62);
+  vec3 land = vec3(.088,.183,.285) + ground.g * vec3(.05,.10,.12);
+  vec3 seas = vec3(.011,.04,.112) + ground.b * vec3(.008,.045,.105);
+  vec3 atlas = mix(land, seas, ocean0);
+  vec2 grid = abs(fract(uv*vec2(24.,12.) + .5)-.5);
+  float graticule = 1. - smoothstep(.001, .011, min(grid.x, grid.y));
+  atlas *= .79 + .21 * max(.0,sun);
+  atlas += vec3(.055,.11,.17) * graticule * z;
+  atlas += vec3(.14,.32,.38) * coast;
+  atlas += vec3(1.,.695,.314) * glow * 2.09;
+  float edge = pow(1.-z,2.4);
+  atlas = mix(atlas, vec3(.23,.51,.86), edge * .82);
+  return atlas + pow(edge, 4.) * vec3(.4,.48,.55);
 }
 
 void main() {
@@ -62,6 +89,10 @@ void main() {
   color += vec3(.19,.068,.017) * dawn * (.38 + .62 * cover);
   color = mix(color, air, edge*edge * (.38 + .29 * day));
   color += vec3(.32,.48,.54) * pow(edge, 8.) * (.6 + .4 * day);
+  if (nightMode > .5) {
+    color = nightChart(uv, ground, night, z, sun);
+    halo = vec4(.13,.38,.86,halo.a * .77);
+  }
   float transition = smoothstep(-.78,.78,(r - 1.) * radius);
   gl_FragColor = mix(vec4(color, 1.), halo, transition);
 }
@@ -87,6 +118,7 @@ export function earthRenderer(gl: WebGLRenderingContext, images: HTMLImageElemen
     gl.useProgram(pass);
     const loc = (name: string) => gl.getUniformLocation(pass, name);
     const east = loc("east"), north = loc("north"), front = loc("front");
+    const mode = loc("nightMode");
     const light = loc("sunlight"), size = loc("size"), radius = loc("radius");
 
     ["surface", "lights", "clouds"].forEach((name, index) => {
@@ -112,6 +144,7 @@ export function earthRenderer(gl: WebGLRenderingContext, images: HTMLImageElemen
       if (gl.canvas.height !== h) gl.canvas.height = h;
       gl.viewport(0, 0, w, h);
       gl.uniform2f(size, w, h);
+      gl.uniform1f(mode, frame.nightMap ? 1 : 0);
       gl.uniform1f(radius, frame.radius * scale);
       gl.uniform3fv(east, axes.east);
       gl.uniform3fv(north, axes.north);
