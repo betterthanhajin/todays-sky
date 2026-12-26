@@ -102,3 +102,32 @@ test('common destinations use current names and distinguish matches in the same 
   assert.ok(brentwood.some(p => p.area.includes('Contra Costa')));
   assert.ok(brentwood.some(p => p.area.includes('Los Angeles')));
 });
+
+test('the initial globe exposes a bounded set of cities with the same ids as search', async () => {
+  const { globeCities } = await import('../lib/sky-places.ts');
+  const cities = await globeCities();
+  assert.ok(cities.length >= 100 && cities.length <= 200);
+  assert.equal(cities.length, new Set(cities.map(p => p.id)).size);
+  for (const name of ['안산', '도쿄', '시드니', '뉴욕', '파리', '리마', '케이프타운', '트롬쇠']) {
+    const city = await first(name);
+    assert.deepEqual(cities.find(p => p.id === city.id), city);
+  }
+  assert.ok(JSON.stringify(cities).length < 32000);
+});
+
+test('tapping an unlabelled region uses the nearest real location and respects the ocean', async () => {
+  const { nearestPlace } = await import('../lib/sky-places.ts');
+  for (const name of ['상록구', '서울', '도쿄', '라파스', '레이캬비크', '카트만두', '몬트리올']) {
+    const city = await first(name);
+    const found = await nearestPlace(city.lat, city.lng);
+    assert.equal(found.place.lat, city.lat);
+    assert.equal(found.place.lng, city.lng);
+    assert.equal(found.km, 0);
+  }
+  assert.equal(await nearestPlace(0, -145), null);
+  assert.equal(await nearestPlace(-88, -60), null);
+  assert.equal(await nearestPlace(180, 15), null);
+  assert.equal(await nearestPlace(NaN, 0), null);
+  const near = await nearestPlace(-16.75, -179.99);
+  assert.ok(near && near.km < 220 && near.place.lng > 170);
+});
