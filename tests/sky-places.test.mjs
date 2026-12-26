@@ -131,3 +131,12 @@ test('tapping an unlabelled region uses the nearest real location and respects t
   const near = await nearestPlace(-16.75, -179.99);
   assert.ok(near && near.km < 220 && near.place.lng > 170);
 });
+
+test('map taps and search ignore source annotations for duplicate towns', async () => {
+  const { nearestPlace } = await import('../lib/sky-places.ts');
+  const match = await nearestPlace(42.39, -83.3);
+  assert.equal(match.place.name, 'Redford');
+  assert.equal(match.place.id, 5006917);
+  const results = await findPlaces('Redford');
+  assert.ok(results.every(p => !/DUPLICATE OF|https?:/i.test(p.name)));
+});

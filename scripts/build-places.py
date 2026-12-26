@@ -154,7 +154,8 @@ for r in sorted(kr, key=lambda row: row[7]):
     add(r, name, region, terms, priority, province_aliases[province] if region else ())
 
 for r in records("cities15000"):
-    if r[8] == "KR":
+    # GeoNames sometimes marks a superseded row in the display name.
+    if r[8] == "KR" or " DUPLICATE OF " in r[1].upper():
         continue
     names = korean(r)
     key = r[8] + "." + r[10]
