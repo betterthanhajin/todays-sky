@@ -1,0 +1,150 @@
+"use client";
+
+import { useEffect, useMemo, useRef, useState } from "react";
+import { clockAt, type SkyData } from "@/lib/sky-time";
+
+type Place = { lat: number; lng: number; name: string };
+type Reading = { place: Place; data: SkyData | null; stale: boolean };
+
+const ansan: Place = { lat: 37.32, lng: 126.83, name: "안산" };
+const tenMinutes = 600_000;
+const fallbackZone = "Asia/Seoul";
+
+export function useSky() {
+  const [place, setPlace] = useState(ansan);
+  const [reading, setReading] = useState<Reading | null>(null);
+  const [clock, setClock] = useState<Date | null>(null);
+  const [locating, setLocating] = useState(false);
+  const [notice, setNotice] = useState("");
+  const [version, setVersion] = useState(0);
+  const locationRequest = useRef({ id: 0 });
+
+  const samePlace = reading?.place === place;
+  const data = samePlace ? reading?.data ?? null : null;
+  const zone = data?.zone ?? (place === ansan ? fallbackZone : undefined);
+  const local = useMemo(() => {
+    if (!clock) return { date: "", minute: 720 };
+    return clockAt(clock, zone || Intl.DateTimeFormat().resolvedOptions().timeZone);
+  }, [clock, zone]);
+
+  useEffect(() => {
+    const requests = locationRequest.current;
+    let timer: ReturnType<typeof setTimeout>;
+    function tick() {
+      clearTimeout(timer);
+      if (document.hidden) return;
+      const next = new Date();
+      setClock(next);
+      timer = setTimeout(tick, 60_050 - next.getTime() % 60_000);
+    }
+    timer = setTimeout(tick, 0);
+    document.addEventListener("visibilitychange", tick);
+    return () => {
+      document.removeEventListener("visibilitychange", tick);
+      clearTimeout(timer);
+      requests.id++;
+    };
+  }, []);
+
+  const calendarDay = local.date;
+  useEffect(() => {
+    if (!calendarDay) return;
+    let pending: AbortController | undefined;
+    let lastStart = 0;
+    let call: ReturnType<typeof setTimeout> | undefined;
+    let active = true;
+
+    async function refresh() {
+      if (pending || document.hidden || !active) return;
+      lastStart = Date.now();
+      const controller = new AbortController();
+      pending = controller;
+      const timeout = setTimeout(() => controller.abort(), 9_000);
+      try {
+        const params = new URLSearchParams({ lat: String(place.lat), lng: String(place.lng) });
+        const response = await fetch("/api/sky?" + params, { signal: controller.signal, cache: "no-store" });
+        if (!response.ok) throw new Error("Weather unavailable");
+        const value: SkyData = await response.json();
+        if (!value.zone || !value.date || !Number.isFinite(Date.parse(value.sunrise))
+          || !Number.isFinite(Date.parse(value.sunset)) || !Array.isArray(value.hours)) {
+          throw new Error("Incomplete sky report");
+        }
+        const today = clockAt(new Date(), value.zone).date;
+        if (!active) return;
+        setReading({ place, data: value, stale: today !== value.date });
+      } catch {
+        if (active) {
+          setReading(previous => ({
+            place, data: previous?.place === place ? previous.data : null, stale: true,
+          }));
+        }
+      } finally {
+        clearTimeout(timeout);
+        pending = undefined;
+        if (active) call = setTimeout(refresh, tenMinutes);
+      }
+    }
+
+    function visibility() {
+      if (document.hidden || pending) return;
+      clearTimeout(call);
+      if (Date.now() - lastStart >= tenMinutes) void refresh();
+      else call = setTimeout(refresh, Math.max(1, tenMinutes - Date.now() + lastStart));
+    }
+    document.addEventListener("visibilitychange", visibility);
+    void refresh();
+    return () => {
+      active = false;
+      clearTimeout(call);
+      pending?.abort();
+      document.removeEventListener("visibilitychange", visibility);
+    };
+  }, [place, version, calendarDay]);
+
+  function locate() {
+    if (!navigator.geolocation) {
+      setNotice("이 브라우저에서는 현재 위치를 확인할 수 없어요.");
+      return;
+    }
+    const id = ++locationRequest.current.id;
+    setLocating(true);
+    setNotice("");
+    navigator.geolocation.getCurrentPosition(position => {
+      if (id !== locationRequest.current.id) return;
+      setPlace({
+        lat: +position.coords.latitude.toFixed(2),
+        lng: +position.coords.longitude.toFixed(2),
+        name: "현재 위치",
+      });
+      setNotice("현재 위치로 바꿨어요.");
+      setLocating(false);
+    }, () => {
+      if (id !== locationRequest.current.id) return;
+      setNotice("위치를 확인할 수 없어 기존 하늘을 유지했어요.");
+      setLocating(false);
+    }, { timeout: 8000, maximumAge: tenMinutes, enableHighAccuracy: false });
+  }
+
+  function reset() {
+    locationRequest.current.id++;
+    setLocating(false);
+    setNotice("");
+    setPlace(ansan);
+  }
+
+  const times = useMemo(() => {
+    const minute = (value?: string | null) => value && data
+      ? clockAt(new Date(value), data.zone).minute : null;
+    return {
+      sunrise: minute(data?.sunrise) ?? 360, sunset: minute(data?.sunset) ?? 1080,
+      moonrise: minute(data?.moonrise), moonset: minute(data?.moonset),
+    };
+  }, [data]);
+
+  return {
+    name: place.name, data, times, local, locating, notice, locate, reset,
+    retry: () => setVersion(value => value + 1),
+    state: !samePlace ? "pending" : !data ? "example" :
+      reading?.stale || data.date !== calendarDay ? "stale" : "ready",
+  };
+}

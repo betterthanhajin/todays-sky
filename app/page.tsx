@@ -1,85 +1,167 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useMemo, useRef, useState, type PointerEvent } from "react";
 import SkyShader from "@/components/SkyShader";
-import { computeDay, dayLabel } from "@/lib/sky-time";
+import { useSky } from "@/components/useSky";
+import { DAY, dragTime, skyMoment, timeLabel } from "@/lib/sky-time";
 
-// 위치 권한을 거부했을 때 쓸 기본 좌표 (안산)
-const FALLBACK = { lat: 37.32, lng: 126.83 };
+const dates = new Intl.DateTimeFormat("ko-KR", {
+  timeZone: "UTC", month: "long", day: "numeric", weekday: "long",
+});
+const marks = Array.from({ length: 97 }, (_, i) => i);
+type Selection = number | "sunrise" | "sunset" | null;
+type Gesture = { id: number; x: number; start: number; width: number; moved: boolean };
 
-// WMO weather code → 짧은 한글 (라벨용)
-function weatherText(code: number): string {
-  if (code === 0) return "맑음";
-  if (code <= 3) return "구름";
-  if (code <= 48) return "안개";
-  if (code <= 67) return "비";
-  if (code <= 77) return "눈";
-  if (code <= 82) return "소나기";
-  if (code <= 86) return "진눈깨비";
-  return "뇌우";
+const icons = {
+  sky: <><path d="M2 16h20M5.5 20h13M5 16a7 7 0 0 1 14 0M12 3v2M4.1 6.9l1.5 1.5M20 6.9l-1.5 1.5"/></>,
+  pin: <><path d="M20 10c0 5.5-8 12-8 12S4 15.5 4 10a8 8 0 1 1 16 0Z"/><circle cx="12" cy="10" r="2.8"/></>,
+  sunrise: <path d="M2 18h20M5 21h14M6 18a6 6 0 0 1 12 0M12 8V2m-3 3 3-3 3 3M3 10l1.8 1.8M21 10l-1.8 1.8"/>,
+  sunset: <path d="M2 18h20M5 21h14M6 18a6 6 0 0 1 12 0M12 2v6M9 5l3 3 3-3M3 10l1.8 1.8M21 10l-1.8 1.8"/>,
+  clock: <path d="M3 10a9 9 0 1 1 1 7M3 4v6h6m3-3v5l3 2"/>,
+  close: <path d="M5 5l14 14M19 5 5 19"/>,
+  locate: <><circle cx="12" cy="12" r="7"/><circle cx="12" cy="12" r="2.5"/><path d="M12 2v3m10 7h-3m-7 7v3M2 12h3"/></>,
+  left: <path d="m15 6-6 6 6 6"/>,
+  right: <path d="m9 6 6 6-6 6"/>,
+};
+
+function Icon({ name }: { name: keyof typeof icons }) {
+  return <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+    strokeWidth="1.65" strokeLinecap="round" strokeLinejoin="round">{icons[name]}</svg>;
+}
+
+function Timeline({ minute, rise, set, change, label }: {
+  minute: number; rise: number; set: number; change: (value: number) => void; label: string;
+}) {
+  const pct = (n: number) => (100 * n / (DAY - 1)) + "%";
+  const band = ["#7287b6", "#9997bd " + pct(Math.max(0, rise - 75)), "#ffa483 " + pct(rise),
+    "#ffdf9e " + pct(rise + (set - rise) * .19), "#fff1c0 " + pct(rise + (set - rise) * .72),
+    "#fe9574 " + pct(set), "#9589b0 " + pct(Math.min(set + 95, DAY - 1)), "#667fa8"];
+  return (
+    <div className="timeline">
+      <div className="ruler" aria-hidden="true">
+        <div className="spectrum" style={{ background: "linear-gradient(to right, " + band.join(",") + ")" }} />
+        <div className="ticks">{marks.map(i => <i key={i} />)}</div>
+        <div className="indicator" style={{ left: pct(minute) }} />
+        <div className="hours">{["00", "06", "12", "18", "24"].map(h => <span key={h}>{h}</span>)}</div>
+      </div>
+      <input type="range" min="0" max={DAY - 1} step="1" value={minute}
+        aria-label="하루 중 시간" aria-valuetext={timeLabel(minute) + " " + label}
+        onChange={event => change(event.currentTarget.valueAsNumber)} />
+    </div>
+  );
 }
 
 export default function Home() {
-  const [day, setDay] = useState(0.25);
-  const [cloud, setCloud] = useState(0);
-  const [label, setLabel] = useState("하늘 읽는 중…");
+  const { name, data, times, local, state, locating, notice, locate, reset, retry } = useSky();
+  const [selection, select] = useState<Selection>(null);
+  const [touched, setTouched] = useState(false);
+  const gesture = useRef<Gesture | null>(null);
+  const dialog = useRef<HTMLDialogElement>(null);
+  const preview = typeof selection === "string" ? times[selection] : selection;
+  const minute = preview ?? local.minute;
+  const live = preview === null;
+  const moment = useMemo(() => skyMoment(minute, preview, times.sunrise, times.sunset,
+    data, times.moonrise, times.moonset, data?.phaseValue), [minute, preview, times, data]);
+  const date = local.date ? dates.format(new Date(local.date + "T12:00:00Z")) : "";
+  const loading = state === "pending";
+  const status = loading ? "하늘을 불러오는 중" : state === "example" ? "예시 하늘"
+    : state === "stale" ? "이전 날씨" : !live ? "미리보기" : "";
+  const weather = !live && !data?.hours.length ? "" : moment.weather;
 
-  useEffect(() => {
-    let timer: ReturnType<typeof setInterval> | undefined;
-    let sun: { sunrise: Date; sunset: Date } | null = null;
-    let wx = "";
+  function choose(value: Selection) {
+    setTouched(true);
+    select(value);
+  }
 
-    // "지금 몇 시냐" 기준으로 day 재계산 — 1분마다 불러 시간 흐름 반영
-    function tick() {
-      if (!sun) return;
-      const d = computeDay(new Date(), sun.sunrise, sun.sunset);
-      setDay(d);
-      setLabel(`${dayLabel(d)}${wx ? ` · ${wx}` : ""}`);
-    }
+  function start(event: PointerEvent<HTMLDivElement>) {
+    if (!event.isPrimary || event.button !== 0) return;
+    event.currentTarget.setPointerCapture(event.pointerId);
+    gesture.current = { id: event.pointerId, x: event.clientX, width: event.currentTarget.clientWidth,
+      start: minute, moved: false };
+  }
 
-    async function loadSky(lat: number, lng: number) {
-      try {
-        const res = await fetch(`/api/sky?lat=${lat}&lng=${lng}`);
-        const data = await res.json();
-        if (!data.sunrise) throw new Error(data.error ?? "no data");
-        sun = { sunrise: new Date(data.sunrise), sunset: new Date(data.sunset) };
-        setCloud((data.cloud ?? 0) / 100); // 0~100 → 0~1
-        wx = weatherText(data.weatherCode ?? 0);
-        tick();
-        timer = setInterval(tick, 60_000);
-      } catch {
-        setLabel("기본 하늘");
-      }
-    }
+  function move(event: PointerEvent<HTMLDivElement>) {
+    const g = gesture.current;
+    if (!g || event.pointerId !== g.id) return;
+    const delta = event.clientX - g.x;
+    if (!g.moved && Math.abs(delta) < 4) return;
+    g.moved = true;
+    choose(dragTime(g.start, delta, g.width));
+  }
 
-    if (navigator.geolocation) {
-      navigator.geolocation.getCurrentPosition(
-        (pos) => loadSky(pos.coords.latitude, pos.coords.longitude),
-        () => loadSky(FALLBACK.lat, FALLBACK.lng), // 거부/실패 시 fallback
-        { timeout: 8000 }
-      );
-    } else {
-      loadSky(FALLBACK.lat, FALLBACK.lng);
-    }
-
-    return () => clearInterval(timer);
-  }, []);
+  function end(event: PointerEvent<HTMLDivElement>) {
+    if (gesture.current?.id === event.pointerId) gesture.current = null;
+  }
 
   return (
-    <main style={{ position: "relative", width: "100vw", height: "100dvh", overflow: "hidden" }}>
-      <SkyShader day={day} aurora={0.7} cloud={cloud} />
-      <span
-        style={{
-          position: "absolute",
-          left: 20,
-          bottom: 20,
-          color: "rgba(255,255,255,0.65)",
-          fontSize: 14,
-          letterSpacing: "0.02em",
-        }}
-      >
-        {label}
-      </span>
+    <main className="sky" data-state={state} data-live={live}>
+      <SkyShader frame={moment.frame} />
+      <div className="veil" aria-hidden="true" />
+      <div className="swipe" aria-hidden="true" onPointerDown={start} onPointerMove={move}
+        onPointerUp={end} onPointerCancel={end} onLostPointerCapture={end} />
+      <header>
+        <h1 lang="en"><Icon name="sky" />Today’s Sky</h1>
+        <button className="place" aria-haspopup="dialog" aria-label={name + " · 위치와 날씨 정보"}
+          onClick={() => dialog.current?.showModal()}><Icon name="pin" />{name}</button>
+      </header>
+
+      <section className="reading" aria-label="선택한 시간의 하늘">
+        <p className="date">{date}</p>
+        <time dateTime={local.date ? local.date + "T" + timeLabel(minute) : undefined}>
+          {local.date || !live ? timeLabel(minute) : "--:--"}
+        </time>
+        <p className="conditions">
+          {local.date && <span>{moment.label}{weather && " · " + weather}</span>}
+          {status && <span className="status">{status}</span>}
+        </p>
+      </section>
+
+      <section className="controls" aria-label="시간 바꾸기">
+        {!touched && <p className="hint"><Icon name="left" />하늘을 좌우로 밀어 보세요<Icon name="right" /></p>}
+        <div className="shortcuts">
+          <button className="event" aria-pressed={minute === times.sunrise && !live}
+            onClick={() => choose("sunrise")}>
+            <Icon name="sunrise" />일출 <b>{loading ? "--:--" : timeLabel(times.sunrise)}</b>
+          </button>
+          <button className="now" aria-pressed={live} aria-label="지금으로 돌아가기" onClick={() => choose(null)}>
+            {live ? <i /> : <Icon name="clock" />}지금
+          </button>
+          <button className="event" aria-pressed={minute === times.sunset && !live}
+            onClick={() => choose("sunset")}>
+            <Icon name="sunset" />일몰 <b>{loading ? "--:--" : timeLabel(times.sunset)}</b>
+          </button>
+        </div>
+        <Timeline minute={minute} rise={times.sunrise} set={times.sunset} change={choose} label={moment.label} />
+      </section>
+
+      <dialog ref={dialog} aria-labelledby="place-title" onClick={event => {
+        if (event.target === event.currentTarget) dialog.current?.close();
+      }}>
+        <div className="sheet">
+          <div className="sheet-head">
+            <h2 id="place-title">어디의 하늘을 볼까요?</h2>
+            <button className="close" aria-label="닫기" onClick={() => dialog.current?.close()}><Icon name="close" /></button>
+          </div>
+          <button className="choice" aria-pressed={name === "안산"} onClick={() => {
+            reset(); choose(null); dialog.current?.close();
+          }}><Icon name="pin" />안산 <small>기본 위치</small></button>
+          <button className="choice" aria-pressed={name === "현재 위치"} disabled={locating}
+            onClick={() => { choose(null); locate(); }}>
+            <Icon name="locate" />{locating ? "위치를 확인하고 있어요" : "현재 위치 사용"}
+          </button>
+          <p role="status" className="notice">{notice}</p>
+          <p>현재 위치를 선택하면 위도와 경도를 소수 둘째 자리로 반올림해 날씨와 해 뜨는 시간을 조회해요.</p>
+          <p>하늘은 일출·일몰 시각과 구름의 양에 맞춰 그려요. 시간을 옮기면 해당 시간대의 예보를 사용해요.</p>
+          {(state === "example" || state === "stale") && <div className="retry">
+            <span>{data ? "최근에 받은 날씨를 표시하고 있어요." : "날씨를 불러오지 못해 예시 하늘을 보여 드려요."}</span>
+            <button onClick={retry}>다시 시도</button>
+          </div>}
+          <footer>
+            <a href="https://open-meteo.com/" target="_blank" rel="noopener noreferrer">Open-Meteo</a>
+            <a href="https://sunrisesunset.io/api/" target="_blank" rel="noopener noreferrer">SunriseSunset.io</a>
+          </footer>
+        </div>
+      </dialog>
     </main>
   );
 }
