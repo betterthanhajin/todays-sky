@@ -1,0 +1,31 @@
+Today's Sky | Stars and constellation figures
+
+The star catalogue and figures were adapted from D3-Celestial by Olaf Frohn.
+https://github.com/ofrohn/d3-celestial/tree/7e720a3de062059d4c5400a379146a601d9010e0/data
+
+Positions (J2000 right ascension and declination in degrees), apparent magnitudes
+and rounded B-V colours are from stars.6.json plus three line vertices from
+stars.8.json. Source: XHIP, Anderson & Francis (2012), VizieR V/137D.
+Paths are indexed from constellations.lines.json, based on IAU charts with
+modifications by Olaf Frohn. Connecting lines are illustrative.
+
+Korean names were checked against KASI's 2024 Astronomical Almanac, pp. 191-193.
+https://www.kasi.re.kr/file/1698036056805_1.pdf#page=192
+
+Sidereal time and local coordinates
+https://aa.usno.navy.mil/faq/GAST
+https://aa.usno.navy.mil/faq/alt_az
+https://ntrs.nasa.gov/api/citations/19950016436/downloads/19950016436.pdf#page=43
+
+Copyright (c) 2015, Olaf Frohn
+All rights reserved.
+
+Redistribution and use in source and binary forms, with or without modification, are permitted provided that the following conditions are met:
+
+1. Redistributions of source code must retain the above copyright notice, this list of conditions and the following disclaimer.
+
+2. Redistributions in binary form must reproduce the above copyright notice, this list of conditions and the following disclaimer in the documentation and/or other materials provided with the distribution.
+
+3. Neither the name of the copyright holder nor the names of its contributors may be used to endorse or promote products derived from this software without specific prior written permission.
+
+THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS" AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT HOLDER OR CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.

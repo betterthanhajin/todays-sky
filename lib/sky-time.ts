@@ -28,6 +28,25 @@ function smooth(x: number) {
   return t * t * (3 - 2 * t);
 }
 
+// Anchor to the observer's local date. An offset change between now and
+// the selected minute can put the first estimate an hour or a day away.
+export function instantAtMinute(clock: Date, zone: string, minute: number) {
+  const local = clockAt(clock, zone);
+  const now = Math.floor(clock.getTime() / 60000) * 60000;
+  if (minute === local.minute) return now;
+  const target = Date.parse(local.date) + minute * 60000;
+  const guess = now + (minute - local.minute) * 60000;
+  const wallTime = (epoch: number) => {
+    const wall = clockAt(new Date(epoch), zone);
+    return Date.parse(wall.date) + wall.minute * 60000;
+  };
+  const difference = target - wallTime(guess);
+  if (!difference) return guess;
+  const corrected = guess + difference;
+  // A missing wall minute at the spring transition advances by the gap.
+  return wallTime(corrected) === target ? corrected : Math.max(guess, corrected);
+}
+
 // Travel across a visible arc and return below the horizon. The rise and
 // set instants are local to the location, even if the display is elsewhere.
 function arc(minute: number, rise: number, set: number) {
