@@ -4,6 +4,14 @@ import { useEffect, useRef, type CSSProperties } from "react";
 import { skyRenderer, type SkyFrame } from "@/lib/sky-renderer";
 
 type Driver = ReturnType<typeof skyRenderer>;
+type MoonMaps = [HTMLImageElement, HTMLImageElement];
+
+async function decodeMoonMap(file: string) {
+  const image = new Image();
+  image.src = "/moon/" + file;
+  await image.decode();
+  return image;
+}
 
 export default function SkyShader({ frame }: { frame: SkyFrame }) {
   const canvas = useRef<HTMLCanvasElement>(null);
@@ -19,6 +27,7 @@ export default function SkyShader({ frame }: { frame: SkyFrame }) {
     if (!view) return;
     const motion = matchMedia("(prefers-reduced-motion: reduce)");
     let driver: Driver | undefined;
+    let maps: MoonMaps | undefined, closed = false;
     let raf = 0, previous = 0, elapsed = 0;
     let dirty = true, arc = 1;
     const minStep = 1000 / 20;
@@ -77,6 +86,7 @@ export default function SkyShader({ frame }: { frame: SkyFrame }) {
         });
         if (!gl) return;
         driver = skyRenderer(gl);
+        if (maps) driver.setMoon(...maps);
         measure();
       } catch {
         // The CSS sky is always mounted, including on devices without WebGL.
@@ -92,8 +102,19 @@ export default function SkyShader({ frame }: { frame: SkyFrame }) {
     document.addEventListener("visibilitychange", visibility);
     motion.addEventListener("change", repaint);
     start();
+    if (driver) {
+      Promise.all([decodeMoonMap("lroc_color_poles_1k.jpg"), decodeMoonMap("ldem_3_8bit.jpg")])
+        .then(images => {
+          if (closed) return;
+          maps = images;
+          driver?.setMoon(...images);
+          repaint();
+        })
+        .catch(() => { /* The procedural sphere still follows the lunar phase. */ });
+    }
 
     return () => {
+      closed = true;
       refresh.current = null;
       pause();
       observer.disconnect();

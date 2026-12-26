@@ -1,3 +1,4 @@
+import { domeRotation, lunarLight, moonRadius } from "./sky-depth";
 import { vertex, fragment } from "./sky-shader";
 
 export interface SkyFrame {
@@ -35,10 +36,13 @@ export function skyRenderer(gl: WebGLRenderingContext) {
   if (!program) throw new Error("WebGL program unavailable");
   const buffer = gl.createBuffer();
   const texture = gl.createTexture();
+  const albedo = gl.createTexture(), elevation = gl.createTexture();
 
   function dispose() {
     gl.deleteBuffer(buffer);
     gl.deleteTexture(texture);
+    gl.deleteTexture(albedo);
+    gl.deleteTexture(elevation);
     gl.useProgram(null);
     gl.deleteProgram(program);
   }
@@ -59,7 +63,7 @@ export function skyRenderer(gl: WebGLRenderingContext) {
   }
 
   try {
-    if (!buffer || !texture) throw new Error("WebGL allocation failed");
+    if (!buffer || !texture || !albedo || !elevation) throw new Error("WebGL allocation failed");
     attach(gl.VERTEX_SHADER, vertex);
     attach(gl.FRAGMENT_SHADER, fragment);
     gl.linkProgram(program);
@@ -82,8 +86,32 @@ export function skyRenderer(gl: WebGLRenderingContext) {
     gl.uniform1i(gl.getUniformLocation(program, "noiseMap"), 0);
     const loc = (name: string) => gl.getUniformLocation(program, name);
     const res = loc("res"), time = loc("time"), sun = loc("sun"), moon = loc("moon");
-    const day = loc("day"), clouds = loc("clouds"), phase = loc("phase");
-    const drift = loc("drift"), mist = loc("mist");
+    const day = loc("day"), clouds = loc("clouds"), mist = loc("mist");
+    const light = loc("lunarLight"), spin = loc("spin"), radius = loc("lunarRadius");
+
+    function moonTexture(slot: number, texture: WebGLTexture, name: string) {
+      gl.activeTexture(gl.TEXTURE0 + slot);
+      gl.bindTexture(gl.TEXTURE_2D, texture);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, 1, 1, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
+      gl.uniform1i(loc(name), slot);
+    }
+    moonTexture(1, albedo, "albedoMap");
+    moonTexture(2, elevation, "elevationMap");
+
+    function setMoon(color: HTMLImageElement, relief: HTMLImageElement) {
+      for (const [slot, source] of [color, relief].entries()) {
+        gl.activeTexture(gl.TEXTURE1 + slot);
+        gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, source);
+        // Both maps are 1024 x 512. Mip levels keep the limb smooth on small screens.
+        gl.generateMipmap(gl.TEXTURE_2D);
+        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
+      }
+      gl.uniform1f(loc("mapsReady"), 1);
+    }
 
     function draw(frame: SkyFrame, elapsed: number, arc = 1) {
       const w = gl.drawingBufferWidth, h = gl.drawingBufferHeight;
@@ -94,12 +122,13 @@ export function skyRenderer(gl: WebGLRenderingContext) {
       gl.uniform1f(time, elapsed);
       gl.uniform1f(day, frame.day);
       gl.uniform1f(clouds, frame.cover);
-      gl.uniform1f(phase, frame.phase);
-      gl.uniform1f(drift, frame.drift);
+      gl.uniform3fv(light, lunarLight(frame.phase));
+      gl.uniform2fv(spin, domeRotation(frame.drift));
+      gl.uniform1f(radius, moonRadius(w, h));
       gl.uniform1f(mist, frame.mist);
       gl.drawArrays(gl.TRIANGLES, 0, 3);
     }
-    return { draw, dispose };
+    return { draw, dispose, setMoon };
   } catch (error) {
     dispose();
     throw error;

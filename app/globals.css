@@ -163,7 +163,7 @@ h2 { font-size: 19px; letter-spacing: -.03em; font-weight: 600; }
 .notice:empty { display: none; }
 .retry { display: flex; align-items: center; gap: 12px; color: #ffdda2; margin-top: 15px; }
 .retry button { white-space: nowrap; text-decoration: underline; margin-left: auto; }
-footer { display: flex; gap: 20px; color: #bed2f2; font-size: 13px; margin: 13px 0 -10px; }
+footer { display: flex; flex-wrap: wrap; gap: 0 16px; color: #bed2f2; font-size: 13px; margin: 13px 0 -10px; }
 footer a { display: inline-flex; align-items: center; min-height: 44px; }
 @media (hover: hover) {
   .place:hover, .now[aria-pressed="true"]:hover, .choice:hover { background: #ffffff25; }

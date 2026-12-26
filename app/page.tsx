@@ -159,6 +159,7 @@ export default function Home() {
           <footer>
             <a href="https://open-meteo.com/" target="_blank" rel="noopener noreferrer">Open-Meteo</a>
             <a href="https://sunrisesunset.io/api/" target="_blank" rel="noopener noreferrer">SunriseSunset.io</a>
+            <a href="/moon/credits.txt" target="_blank" rel="noopener noreferrer" aria-label="달 표면 자료 출처, NASA LRO">NASA LRO</a>
           </footer>
         </div>
       </dialog>
