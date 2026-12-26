@@ -1,5 +1,6 @@
 import { cloudFragment } from "./sky-clouds";
 import { cloudDimensions, domeRotation, lunarLight, moonRadius, type ViewOffset } from "./sky-depth";
+import { meteorAt } from "./sky-meteor";
 import { vertex, fragment } from "./sky-shader";
 
 export interface SkyFrame {
@@ -109,6 +110,7 @@ export function skyRenderer(gl: WebGLRenderingContext) {
     const cloud = pass(cloudFragment);
     const sky = pass(fragment);
     const radius = sky.loc("lunarRadius"), mist = sky.loc("mist");
+    const track = sky.loc("meteorTrack"), glow = sky.loc("meteorGlow");
     gl.uniform1i(sky.loc("albedoMap"), 1);
     gl.uniform1i(sky.loc("elevationMap"), 2);
     gl.uniform1i(sky.loc("cloudLayer"), 3);
@@ -131,18 +133,19 @@ export function skyRenderer(gl: WebGLRenderingContext) {
       gl.uniform1f(sky.loc("mapsReady"), 1);
     }
 
-    function draw(frame: SkyFrame, elapsed: number, arc = 1, view: ViewOffset = [0,0]) {
+    function draw(frame: SkyFrame, elapsed: number, arc = 1, view: ViewOffset = [0,0], nightSeconds = 0) {
       const w = gl.drawingBufferWidth, h = gl.drawingBufferHeight;
       if (!w || !h) return;
       const [width, height] = cloudDimensions(w, h);
       const light = lunarLight(frame.phase), rotation = domeRotation(frame.drift);
+      const moonY = .252 + arc * (frame.moonY - .252);
 
       function prepare(layer: ReturnType<typeof pass>, x: number, y: number) {
         gl.useProgram(layer.program);
         gl.viewport(0, 0, x, y);
         gl.uniform2f(layer.res, x, y);
         gl.uniform2f(layer.sun, frame.sunX, .252 + arc * (frame.sunY - .252));
-        gl.uniform2f(layer.moon, frame.moonX, .252 + arc * (frame.moonY - .252));
+        gl.uniform2f(layer.moon, frame.moonX, moonY);
         gl.uniform1f(layer.time, elapsed);
         gl.uniform1f(layer.day, frame.day);
         gl.uniform1f(layer.cover, frame.cover);
@@ -169,6 +172,9 @@ export function skyRenderer(gl: WebGLRenderingContext) {
       prepare(sky, w, h);
       gl.uniform1f(radius, moonRadius(w, h));
       gl.uniform1f(mist, frame.mist);
+      const streak = meteorAt(nightSeconds, w / h, frame.moonX, moonY);
+      if (streak) gl.uniform4f(track, streak.x, streak.y, streak.tailX, streak.tailY);
+      gl.uniform2f(glow, streak?.light ?? 0, streak?.head ?? 0);
       gl.drawArrays(gl.TRIANGLES, 0, 3);
     }
 

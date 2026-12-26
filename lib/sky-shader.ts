@@ -51,6 +51,24 @@ export const fragment = `
 ${atmosphere}
 ${celestial}
 uniform sampler2D cloudLayer;
+uniform vec4 meteorTrack;
+uniform vec2 meteorGlow;
+
+// Distances in device pixels keep the narrow streak round on every screen.
+vec3 shootingStar(vec2 uv) {
+  vec2 offset=(uv-meteorTrack.xy)*res;
+  vec2 trail=(meteorTrack.zw-meteorTrack.xy)*res;
+  float t=sat(dot(offset,trail)/max(dot(trail,trail),.001));
+  vec2 nearest=offset-trail*t;
+  float scale=clamp(res.y/820.,.94,2.);
+  float d2=dot(nearest,nearest)/(scale*scale);
+  if(d2>400.) return vec3(0.);
+  float head2=dot(offset,offset)/(scale*scale);
+  float width=mix(.95,.48,t);
+  float wake=pow(1.-t,1.45)*(exp(-d2/(width*width))+.17*exp(-d2/13.));
+  float tip=meteorGlow.y*(1.24*exp(-head2/2.8)+.27*exp(-head2/38.)+.055*exp(-head2/124.));
+  return meteorGlow.x*(vec3(.73,.86,1.)*wake+vec3(1.,.965,.89)*tip);
+}
 
 float ridge(float x, float seed) {
   vec2 p=vec2(x,seed);
@@ -92,6 +110,8 @@ void main() {
   sky+=sunColor*solarGlow*visible;
   float sunRadius=mix(.023,.016,strength);
   sky=mix(sky,max(sky,vec3(1.4,1.29,1.05)),(1.-smoothstep(sunRadius-.001,sunRadius+.001,dist))*smoothstep(-.036,-.01,sunH)*solarFade());
+
+  if(meteorGlow.x>0.) sky+=shootingStar(uv);
 
   // Cloud RGB is premultiplied, so a bright point behind a bank dims
   // in proportion to its remaining light transmission.

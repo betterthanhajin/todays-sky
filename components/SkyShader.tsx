@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useRef, type CSSProperties, type RefObject } from "react";
 import { easeView, fallbackMoon, type ViewOffset } from "@/lib/sky-depth";
+import { advanceNight } from "@/lib/sky-meteor";
 import { skyRenderer, type SkyFrame } from "@/lib/sky-renderer";
 
 type Driver = ReturnType<typeof skyRenderer>;
@@ -32,7 +33,7 @@ export default function SkyShader({ frame, viewpoint }: {
     const motion = matchMedia("(prefers-reduced-motion: reduce)");
     let driver: Driver | undefined;
     let maps: MoonMaps | undefined, loadingMaps = false, closed = false;
-    let raf = 0, previous = 0, elapsed = 0;
+    let raf = 0, previous = 0, elapsed = 0, nightSeconds = 0;
     let dirty = true, arc = 1;
     const minStep = 1000 / 20;
     const eye: ViewOffset = [0, 0];
@@ -47,14 +48,18 @@ export default function SkyShader({ frame, viewpoint }: {
     function draw(now: number) {
       raf = 0;
       if (!driver || document.hidden) return;
-      if (dirty || now - previous >= minStep - 1) {
+      // A preference change can reach this frame before the change event.
+      // Draw one still sky even if the frame limiter would skip it.
+      const reduced = motion.matches;
+      if (dirty || reduced || now - previous >= minStep - 1) {
         const dt = previous ? Math.min(now - previous, 250) : 0;
-        if (!motion.matches) elapsed += dt / 1000;
+        if (!reduced) elapsed += dt / 1000;
+        nightSeconds = advanceNight(nightSeconds, dt / 1000, latest.current, reduced);
         previous = now;
-        eye[0] = easeView(eye[0], viewpoint.current[0], dt, motion.matches);
-        eye[1] = easeView(eye[1], viewpoint.current[1], dt, motion.matches);
+        eye[0] = easeView(eye[0], viewpoint.current[0], dt, reduced);
+        eye[1] = easeView(eye[1], viewpoint.current[1], dt, reduced);
         try {
-          driver.draw(latest.current, elapsed, arc, eye);
+          driver.draw(latest.current, elapsed, arc, eye, nightSeconds);
         } catch {
           fallback();
           return;
@@ -62,7 +67,7 @@ export default function SkyShader({ frame, viewpoint }: {
         if (view!.dataset.ready !== "true") view!.dataset.ready = "true";
         dirty = false;
       }
-      if (!motion.matches) raf = requestAnimationFrame(draw);
+      if (!reduced) raf = requestAnimationFrame(draw);
     }
 
     function repaint() {
