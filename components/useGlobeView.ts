@@ -30,12 +30,13 @@ export function useGlobeView(start: Coordinates, baseRadius: number, interrupt: 
     const from = camera.current;
     const zoom = reset ? 1 : from.zoom;
     const goal = { lat: point.lat, lng: point.lng, zoom };
-    if (matchMedia("(prefers-reduced-motion: reduce)").matches) return update(goal);
+    const motion = matchMedia("(prefers-reduced-motion: reduce)");
+    if (motion.matches) return update(goal);
     const delta = turnAngle(from.lng, goal.lng);
     const started = performance.now();
     function tick(now: number) {
       const progress = Math.min(1, Math.max(0, now - started) / 450);
-      if (progress === 1) {
+      if (progress === 1 || motion.matches) {
         update(goal);
         frame.current = 0;
         return;
@@ -116,6 +117,9 @@ export function useGlobeView(start: Coordinates, baseRadius: number, interrupt: 
     } else if (event.key === "+" || event.key === "=") zoomBy(1.5);
     else if (event.key === "-") zoomBy(1 / 1.5);
     else return;
+    // A focused pin can disappear as the far hemisphere rotates away.
+    // Keep keyboard control on the stable scene instead.
+    event.currentTarget.focus({ preventScroll: true });
     event.preventDefault();
   }
 

@@ -84,7 +84,7 @@ dialog.is-globe::backdrop { background: var(--base); backdrop-filter: none; }
   content: "";
   position: absolute;
   top: 50%; left: 50%; transform: translate(-50%, -50%);
-  width: min(86vw, 46dvh, 650px);
+  width: var(--earth-size);
   aspect-ratio: 1;
   border-radius: 50%;
   background: radial-gradient(at 60% 32%, #2a507e, #132b51 55%, #060f24 85%);
@@ -186,6 +186,7 @@ dialog.is-globe::backdrop { background: var(--base); backdrop-filter: none; }
 }
 .destination-info time { text-align: right; font-weight: 420; font-variant-numeric: tabular-nums; }
 .destination-info strong { display: block; overflow-wrap: anywhere; word-break: keep-all; }
+.destination-info strong.long-name { font-size: 17px; line-height: 1.28; }
 .destination-info span {
   display: block; font-size: 12px; font-weight: 400; color: #c6d5eb;
   letter-spacing: -.01em; margin-top: 5px; overflow-wrap: anywhere;
@@ -219,4 +220,10 @@ dialog.is-globe::backdrop { background: var(--base); backdrop-filter: none; }
   .destination-info { margin: 0 0 8px; }
   .destination-info strong, .destination-info time { font-size: 19px; }
   .destination-info span { font-size: 11px; }
+  .destination-info strong.long-name {
+    font-size: 14px;
+    max-height: 3.84em;
+    overflow-y: auto;
+    overscroll-behavior-y: contain;
+  }
 }

@@ -29,14 +29,14 @@ function Destination({ city, clock, distance, waiting, visit }: {
   return <div className="destination">
     <div className="destination-info" aria-live="polite" aria-atomic="true">
       <div>
-        <strong>{city.name}</strong>
+        <strong className={city.name.length > 15 ? "long-name" : undefined}>{city.name}</strong>
         <span>{city.area}{distance !== undefined && distance > 0 && " · 약 " + distance + "km"}</span>
       </div>
       {local ? <time dateTime={local.date + "T" + local.time}>
         {local.time}<span>{local.short} 현지 시각</span>
       </time> : <span>현지 시각 확인 중</span>}
     </div>
-    <button type="button" className="visit" disabled={waiting} onClick={visit}>
+    <button type="button" tabIndex={0} className="visit" disabled={waiting} onClick={visit}>
       하늘 보기
       <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeLinecap="round"
         strokeLinejoin="round" strokeWidth="1.7"><path d="M4 12h16m-6-6 6 6-6 6" /></svg>
@@ -54,6 +54,7 @@ export default function Globe({ current, clock, zone, onPick }: {
   const [retry, setRetry] = useState(0);
   const [candidate, setCandidate] = useState<Match | null>(null);
   const [lookup, setLookup] = useState<Lookup>(null);
+  const [surface, setSurface] = useState<"loading" | "map" | "pins">("loading");
   const origin: SkyPlace = { ...current, id: current.id ?? 0, zone: zone ?? "",
     area: current.area ?? (current.name === "안산" ? "대한민국" : "") };
   const selected = candidate?.place ?? origin;
@@ -118,7 +119,7 @@ export default function Globe({ current, clock, zone, onPick }: {
       if (label) choose(label.city);
       return;
     }
-    if (!point) return;
+    if (!point || surface !== "map") return;
     interrupt();
     setLookup("waiting");
     const controller = new AbortController();
@@ -148,18 +149,21 @@ export default function Globe({ current, clock, zone, onPick }: {
         setCities(null);
         setRetry(n => n + 1);
       }}>다시 시도</button></>
+    : surface === "loading" ? "지도를 불러오는 동안 도시 이름을 눌러 보세요."
+    : surface === "pins" ? "지도가 보이지 않으면 도시 이름을 눌러 보세요."
     : "지구본을 돌려 도시나 원하는 곳을 눌러 보세요.";
 
   return <>
+    {/* Explicit tab stops keep buttons reachable with Tab on mobile WebKit. */}
     <div ref={scene} className="earth-scene" role="group" aria-label="지구본 돌리기"
       tabIndex={0} aria-describedby="globe-keys" {...handlers}
       onWheel={event => {
         if (!event.ctrlKey && !event.metaKey && event.deltaY) zoomBy(Math.exp(-Math.sign(event.deltaY) * .09));
       }}>
       <span className="sr-only" id="globe-keys">방향키로 돌리고 더하기와 빼기 키로 확대하거나 축소하세요. 탭 키로 도시를 선택할 수 있어요.</span>
-      <EarthSurface frame={frame} />
+      <EarthSurface frame={frame} onSurface={setSurface} />
       {pins.map(({ city, x, y, pointX, pointY, width: w }) =>
-        <button type="button" key={city.id} className="city-pin" data-id={city.id}
+        <button type="button" tabIndex={0} key={city.id} className="city-pin" data-id={city.id}
           style={{ left: x, top: y, width: w }} aria-pressed={city.id === selected.id}
           onClick={event => { if (event.detail === 0) choose(city); }}>
           <i style={{ left: pointX - x + w/2, top: pointY - y + 22 }} />
@@ -169,10 +173,10 @@ export default function Globe({ current, clock, zone, onPick }: {
 
     <div className="earth-controls">
       <div className="earth-zoom">
-        <button type="button" aria-label="축소" disabled={view.zoom <= 1} onClick={() => zoomBy(1/1.5)}>
+        <button type="button" tabIndex={0} aria-label="축소" disabled={view.zoom <= 1} onClick={() => zoomBy(1/1.5)}>
           <svg viewBox="0 0 24 24" aria-hidden="true" stroke="currentColor" strokeWidth="1.7"><path d="M5 12h14"/></svg>
         </button>
-        <button type="button" aria-label="선택한 도시로 돌아가기" onClick={() => {
+        <button type="button" tabIndex={0} aria-label="선택한 도시로 돌아가기" onClick={() => {
           interrupt();
           center(selected, true);
         }}>
@@ -180,7 +184,7 @@ export default function Globe({ current, clock, zone, onPick }: {
             <circle cx="12" cy="12" r="7.2" /><circle cx="12" cy="12" r="2.3" /><path d="M12 2v3m0 14v3M2 12h3m14 0h3" />
           </svg>
         </button>
-        <button type="button" aria-label="확대" disabled={view.zoom >= 5} onClick={() => zoomBy(1.5)}>
+        <button type="button" tabIndex={0} aria-label="확대" disabled={view.zoom >= 5} onClick={() => zoomBy(1.5)}>
           <svg viewBox="0 0 24 24" aria-hidden="true" stroke="currentColor" strokeWidth="1.7"><path d="M5 12h14M12 5v14"/></svg>
         </button>
       </div>

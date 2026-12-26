@@ -217,11 +217,11 @@ export default function Home() {
         }}>
         {globeOpen && <div className="globe">
           <div className="globe-head">
-            <button ref={back} aria-label="위치 검색으로 돌아가기" onClick={() => setGlobeOpen(false)}>
+            <button tabIndex={0} ref={back} aria-label="위치 검색으로 돌아가기" onClick={() => setGlobeOpen(false)}>
               <Icon name="left" />검색
             </button>
             <h2 id="globe-title">지구본</h2>
-            <button className="close" aria-label="닫기" onClick={() => dialog.current?.close()}><Icon name="close" /></button>
+            <button tabIndex={0} className="close" aria-label="닫기" onClick={() => dialog.current?.close()}><Icon name="close" /></button>
           </div>
           {Globe ? <Globe current={place} clock={clock} zone={deviceZone ? undefined : zone} onPick={city => {
             if (city) visit(city);
@@ -240,7 +240,7 @@ export default function Home() {
           </div>
           <PlaceSearch key={searchSession} selected={place.id} onPick={visit}>
             {place.area && <p className="selected-place">{name} · {place.area}</p>}
-            <button ref={launch} className="globe-launch" onClick={explore}>
+            <button tabIndex={0} ref={launch} className="globe-launch" onClick={explore}>
               <Icon name="earth" />지구본으로 찾기<Icon name="right" />
             </button>
             <button className="choice" aria-pressed={isDefault} onClick={() => visit()}>
