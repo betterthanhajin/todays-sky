@@ -7,10 +7,11 @@ void main() { gl_Position = vec4(position, 0., 1.); }
 
 // X and Y of the sun and moon use the same normalized presentation space as
 // the horizon. Directions and distances below use square, aspect-correct units.
-export const fragment = `
+export const atmosphere = `
 precision highp float;
-uniform vec2 res, sun, moon;
-uniform float time, day, clouds, drift, mist;
+uniform vec2 res, sun, moon, spin, eye;
+uniform vec3 lunarLight;
+uniform float time, day, clouds, mist;
 uniform sampler2D noiseMap;
 const float horizon = .252;
 
@@ -41,44 +42,12 @@ float fbm(vec2 p) {
   return f;
 }
 
-${celestial}
+`;
 
-// Low, slowly advecting banks of cumulus. Sample an actual cloud slab from
-// front to back and attenuate direct light with an extra sample toward the sun.
-float mass(vec3 p) {
-  return noise3(p)*.58 + noise3(p*2.14+10.)*.28 + noise3(p*4.28-4.)*.14;
-}
-vec4 cloudBank(vec3 ray, vec3 light, vec3 sky, vec3 lit, vec3 shade, float cloudiness) {
-  float elevation=max(.045,ray.y);
-  float first=.83/elevation;
-  float stepLen=.48/(elevation*10.);
-  vec3 wind=vec3(-time*.006-spin.y*.48,6.1,spin.x*.32);
-  vec4 result=vec4(0.);
-  float cover=mix(.625,.30,pow(cloudiness,.83));
-  float rnd=hash(gl_FragCoord.xy);
-  for(int i=0;i<10;i++) {
-    float h=(float(i)+.18+rnd*.63)/10.;
-    vec3 p=ray*(first+h*.48/elevation);
-    vec3 v=p*vec3(1.45,2.6,1.52)+wind;
-    float base = mass(v);
-    float profile = 4.*h*(1.-h);
-    float density=base-cover-(1.-profile)*.20;
-    if(density>-.037) {
-      density+=(noise3(v*8.9)*.067+noise3(v*18.3)*.034-.05);
-      if (density>0.) {
-        float occlusion=max(0.,mass(v+light*.25)-cover-.2*(1.-profile));
-        float sunlight=exp(-occlusion*7.8) * (.49+.51*h);
-        float edges=pow(sat(1.-density*5.2),3.);
-        vec3 color=mix(shade,lit,sat(sunlight+.34*edges));
-        float alpha=1.-exp(-density*stepLen*10.);
-        result+=vec4(color*alpha,alpha)*(1.-result.a);
-        if(result.a>.986) break;
-      }
-    }
-  }
-  float fade=exp(-first*.038)*smoothstep(0.,.07,ray.y);
-  return vec4(mix(sky*result.a,result.rgb,fade)*fade,result.a*fade);
-}
+export const fragment = `
+${atmosphere}
+${celestial}
+uniform sampler2D cloudLayer;
 
 float ridge(float x, float seed) {
   vec2 p=vec2(x,seed);
@@ -121,32 +90,21 @@ void main() {
   float sunRadius=mix(.023,.016,strength);
   sky=mix(sky,max(sky,vec3(1.4,1.29,1.05)),(1.-smoothstep(sunRadius-.001,sunRadius+.001,dist))*smoothstep(-.036,-.01,sunH));
 
-  vec3 ray=normalize(vec3(q.x,up+.032,.592));
-  vec3 light=normalize(vec3((sun.x-.5)*ratio.x,max(.025,sunH),.592));
-  vec3 lit=mix(vec3(.17,.248,.37),vec3(1.03,1.015,.99),day);
-  lit=mix(lit,vec3(1.125,.64,.399),warmth*.95);
-  vec3 shade=mix(vec3(.044,.076,.145),vec3(.553,.653,.782),day);
-  shade=mix(shade,vec3(.369,.322,.469),twilight*.76);
-  lit*=1.-clouds*.145;
-  shade*=1.-clouds*.18;
-  float overcast=smoothstep(.60,1.,clouds);
-  sky=mix(sky,shade*1.09,overcast*.55);
-  if(up>-.034) {
-    vec2 high=vec2(q.x*2.-spin.y*.55-time*.002,up*9.)+32.;
-    float streaks=fbm(high+fbm(high*.51)*2.);
-    sky=mix(sky,lit,smoothstep(.47,.79,streaks)*(.17+.21*clouds)*smoothstep(0.,.28,up));
-    vec4 volume=cloudBank(ray,light,sky,lit,shade,clouds);
-    sky=mix(sky,volume.rgb+sky*(1.-volume.a),.32+.68*smoothstep(.0,.55,clouds));
-  }
+  // Cloud RGB is premultiplied, so a bright point behind a bank dims
+  // in proportion to its remaining light transmission.
+  vec4 vapor=texture2D(cloudLayer,uv);
+  vec3 ambient=mix(vec3(.068,.106,.164),vec3(.54,.635,.742),day);
+  sky=mix(sky,ambient,.72*smoothstep(.61,1.,clouds));
+  sky=sky*(1.-vapor.a)+vapor.rgb;
 
   // Overlapping, hazier distant ridges anchor the horizon. The sun sets
   // behind the furthest ridge, the foreground stays dark under the controls.
   if(uv.y<.378) {
     float x=q.x;
     float a=.244+(ridge(x*4.6+12.,31.56)-.48)*.091;
-    float b=.206+(ridge(x*2.8+4.,54.)-.48)*.139;
-    float c=.124+(ridge(x*2.65+8.,14.)-.45)*.18;
-    float d=.054+(ridge(x*1.69+5.,17.5)-.49)*.137;
+    float b=.206+(ridge((x+eye.x*.0012)*2.8+4.,54.)-.48)*.139;
+    float c=.124+(ridge((x+eye.x*.0028)*2.65+8.,14.)-.45)*.18;
+    float d=.054+(ridge((x+eye.x*.005)*1.69+5.,17.5)-.49)*.137;
     vec3 far=mix(vec3(.047,.082,.163),vec3(.38,.504,.62),day);
     far+=vec3(.27,.064,.04)*warmth;
     vec3 near=mix(vec3(.009,.020,.049),vec3(.071,.154,.216),day);

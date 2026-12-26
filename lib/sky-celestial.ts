@@ -1,8 +1,6 @@
 // The camera looks through a fixed window. Project each ray onto a distant
 // spinning celestial sphere. Translating the observer does not move the stars.
 export const celestial = `
-uniform vec2 spin;
-uniform vec3 lunarLight;
 uniform float lunarRadius, mapsReady;
 uniform sampler2D albedoMap, elevationMap;
 const float tau = 6.28318530718;

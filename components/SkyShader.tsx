@@ -1,6 +1,7 @@
 "use client";
 
-import { useEffect, useRef, type CSSProperties } from "react";
+import { useEffect, useRef, type CSSProperties, type RefObject } from "react";
+import { easeView, type ViewOffset } from "@/lib/sky-depth";
 import { skyRenderer, type SkyFrame } from "@/lib/sky-renderer";
 
 type Driver = ReturnType<typeof skyRenderer>;
@@ -13,7 +14,10 @@ async function decodeMoonMap(file: string) {
   return image;
 }
 
-export default function SkyShader({ frame }: { frame: SkyFrame }) {
+export default function SkyShader({ frame, viewpoint }: {
+  frame: SkyFrame;
+  viewpoint: RefObject<ViewOffset>;
+}) {
   const canvas = useRef<HTMLCanvasElement>(null);
   const latest = useRef(frame);
   const refresh = useRef<(() => void) | null>(null);
@@ -31,15 +35,31 @@ export default function SkyShader({ frame }: { frame: SkyFrame }) {
     let raf = 0, previous = 0, elapsed = 0;
     let dirty = true, arc = 1;
     const minStep = 1000 / 20;
+    const eye: ViewOffset = [0, 0];
+
+    function fallback() {
+      pause();
+      driver?.dispose();
+      driver = undefined;
+      view!.dataset.ready = "false";
+    }
 
     function draw(now: number) {
       raf = 0;
       if (!driver || document.hidden) return;
       if (dirty || now - previous >= minStep - 1) {
-        if (!motion.matches && previous) elapsed += Math.min(now - previous, 250) / 1000;
+        const dt = previous ? Math.min(now - previous, 250) : 0;
+        if (!motion.matches) elapsed += dt / 1000;
         previous = now;
-        driver.draw(latest.current, elapsed, arc);
-        view!.dataset.ready = "true";
+        eye[0] = easeView(eye[0], viewpoint.current[0], dt, motion.matches);
+        eye[1] = easeView(eye[1], viewpoint.current[1], dt, motion.matches);
+        try {
+          driver.draw(latest.current, elapsed, arc, eye);
+        } catch {
+          fallback();
+          return;
+        }
+        if (view!.dataset.ready !== "true") view!.dataset.ready = "true";
         dirty = false;
       }
       if (!motion.matches) raf = requestAnimationFrame(draw);
@@ -90,7 +110,7 @@ export default function SkyShader({ frame }: { frame: SkyFrame }) {
         measure();
       } catch {
         // The CSS sky is always mounted, including on devices without WebGL.
-        view!.dataset.ready = "false";
+        fallback();
       }
     }
 
@@ -124,7 +144,7 @@ export default function SkyShader({ frame }: { frame: SkyFrame }) {
       document.removeEventListener("visibilitychange", visibility);
       motion.removeEventListener("change", repaint);
     };
-  }, []);
+  }, [viewpoint]);
 
   const position = (x: number, y: number, opacity: number): CSSProperties => ({
     left: x * 100 + "%", opacity, ["--altitude" as string]: (y - .252) * 100 + "%",

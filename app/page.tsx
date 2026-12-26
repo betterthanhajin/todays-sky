@@ -2,6 +2,7 @@
 
 import { useMemo, useRef, useState, type PointerEvent } from "react";
 import SkyShader from "@/components/SkyShader";
+import { cameraTarget, type ViewOffset } from "@/lib/sky-depth";
 import { useSky } from "@/components/useSky";
 import { DAY, dragTime, skyMoment, timeLabel } from "@/lib/sky-time";
 
@@ -56,6 +57,7 @@ export default function Home() {
   const [selection, select] = useState<Selection>(null);
   const [touched, setTouched] = useState(false);
   const gesture = useRef<Gesture | null>(null);
+  const viewpoint = useRef<ViewOffset>([0, 0]);
   const dialog = useRef<HTMLDialogElement>(null);
   const preview = typeof selection === "string" ? times[selection] : selection;
   const minute = preview ?? local.minute;
@@ -73,15 +75,22 @@ export default function Home() {
     select(value);
   }
 
+  function lean(event: PointerEvent<HTMLDivElement>) {
+    const area = event.currentTarget.getBoundingClientRect();
+    viewpoint.current = cameraTarget(event.clientX - area.left, event.clientY - area.top, area.width, area.height);
+  }
+
   function start(event: PointerEvent<HTMLDivElement>) {
     if (!event.isPrimary || event.button !== 0) return;
     event.currentTarget.setPointerCapture(event.pointerId);
+    lean(event);
     gesture.current = { id: event.pointerId, x: event.clientX, width: event.currentTarget.clientWidth,
       start: minute, moved: false };
   }
 
   function move(event: PointerEvent<HTMLDivElement>) {
     const g = gesture.current;
+    if (event.isPrimary && (event.pointerType === "mouse" || g?.id === event.pointerId)) lean(event);
     if (!g || event.pointerId !== g.id) return;
     const delta = event.clientX - g.x;
     if (!g.moved && Math.abs(delta) < 4) return;
@@ -91,14 +100,15 @@ export default function Home() {
 
   function end(event: PointerEvent<HTMLDivElement>) {
     if (gesture.current?.id === event.pointerId) gesture.current = null;
+    if (event.isPrimary) viewpoint.current = [0, 0];
   }
 
   return (
     <main className="sky" data-state={state} data-live={live}>
-      <SkyShader frame={moment.frame} />
+      <SkyShader frame={moment.frame} viewpoint={viewpoint} />
       <div className="veil" aria-hidden="true" />
       <div className="swipe" aria-hidden="true" onPointerDown={start} onPointerMove={move}
-        onPointerUp={end} onPointerCancel={end} onLostPointerCapture={end} />
+        onPointerUp={end} onPointerCancel={end} onLostPointerCapture={end} onPointerLeave={end} />
       <header>
         <h1 lang="en"><Icon name="sky" />Today’s Sky</h1>
         <button className="place" aria-haspopup="dialog" aria-label={name + " · 위치와 날씨 정보"}

@@ -1,4 +1,5 @@
-import { domeRotation, lunarLight, moonRadius } from "./sky-depth";
+import { cloudFragment } from "./sky-clouds";
+import { cloudDimensions, domeRotation, lunarLight, moonRadius, type ViewOffset } from "./sky-depth";
 import { vertex, fragment } from "./sky-shader";
 
 export interface SkyFrame {
@@ -32,22 +33,21 @@ function makeNoise() {
 }
 
 export function skyRenderer(gl: WebGLRenderingContext) {
-  const program = gl.createProgram();
-  if (!program) throw new Error("WebGL program unavailable");
   const buffer = gl.createBuffer();
-  const texture = gl.createTexture();
-  const albedo = gl.createTexture(), elevation = gl.createTexture();
+  const framebuffer = gl.createFramebuffer();
+  const textures: WebGLTexture[] = [];
+  const programs: WebGLProgram[] = [];
 
   function dispose() {
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    gl.deleteFramebuffer(framebuffer);
     gl.deleteBuffer(buffer);
-    gl.deleteTexture(texture);
-    gl.deleteTexture(albedo);
-    gl.deleteTexture(elevation);
+    textures.forEach(t => gl.deleteTexture(t));
     gl.useProgram(null);
-    gl.deleteProgram(program);
+    programs.forEach(p => gl.deleteProgram(p));
   }
 
-  function attach(kind: number, source: string) {
+  function attach(program: WebGLProgram, kind: number, source: string) {
     const shader = gl.createShader(kind);
     if (!shader) throw new Error("WebGL shader unavailable");
     try {
@@ -62,47 +62,65 @@ export function skyRenderer(gl: WebGLRenderingContext) {
     }
   }
 
-  try {
-    if (!buffer || !texture || !albedo || !elevation) throw new Error("WebGL allocation failed");
-    attach(gl.VERTEX_SHADER, vertex);
-    attach(gl.FRAGMENT_SHADER, fragment);
+  function pass(source: string) {
+    const program = gl.createProgram();
+    if (!program) throw new Error("WebGL program unavailable");
+    programs.push(program);
+    attach(program, gl.VERTEX_SHADER, vertex);
+    attach(program, gl.FRAGMENT_SHADER, source);
+    gl.bindAttribLocation(program, 0, "position");
     gl.linkProgram(program);
     if (!gl.getProgramParameter(program, gl.LINK_STATUS)) {
-      throw new Error(gl.getProgramInfoLog(program) ?? "WebGL link failed");
+      throw new Error(gl.getProgramInfoLog(program) ?? "Sky shader link failed");
     }
     gl.useProgram(program);
-    gl.bindBuffer(gl.ARRAY_BUFFER, buffer);
-    gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW);
-    const position = gl.getAttribLocation(program, "position");
-    gl.enableVertexAttribArray(position);
-    gl.vertexAttribPointer(position, 2, gl.FLOAT, false, 0, 0);
-    gl.activeTexture(gl.TEXTURE0);
-    gl.bindTexture(gl.TEXTURE_2D, texture);
+    const loc = (name: string) => gl.getUniformLocation(program, name);
+    gl.uniform1i(loc("noiseMap"), 0);
+    return {
+      program, loc,
+      res: loc("res"), time: loc("time"), sun: loc("sun"), moon: loc("moon"),
+      day: loc("day"), cover: loc("clouds"), light: loc("lunarLight"),
+      spin: loc("spin"), eye: loc("eye"),
+    };
+  }
+
+  function texture(slot: number, size = 1, bytes: Uint8Array | null = null) {
+    const map = gl.createTexture();
+    if (!map) throw new Error("Texture unavailable");
+    textures.push(map);
+    gl.activeTexture(gl.TEXTURE0 + slot);
+    gl.bindTexture(gl.TEXTURE_2D, map);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
-    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.REPEAT);
-    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.REPEAT);
-    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, 256, 256, 0, gl.RGBA, gl.UNSIGNED_BYTE, makeNoise());
-    gl.uniform1i(gl.getUniformLocation(program, "noiseMap"), 0);
-    const loc = (name: string) => gl.getUniformLocation(program, name);
-    const res = loc("res"), time = loc("time"), sun = loc("sun"), moon = loc("moon");
-    const day = loc("day"), clouds = loc("clouds"), mist = loc("mist");
-    const light = loc("lunarLight"), spin = loc("spin"), radius = loc("lunarRadius");
+    const mode = slot === 0 ? gl.REPEAT : gl.CLAMP_TO_EDGE;
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, mode);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, mode);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, size, size, 0, gl.RGBA, gl.UNSIGNED_BYTE, bytes);
+    return map;
+  }
 
-    function moonTexture(slot: number, texture: WebGLTexture, name: string) {
-      gl.activeTexture(gl.TEXTURE0 + slot);
-      gl.bindTexture(gl.TEXTURE_2D, texture);
-      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
-      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
-      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
-      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
-      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, 1, 1, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
-      gl.uniform1i(loc(name), slot);
-    }
-    moonTexture(1, albedo, "albedoMap");
-    moonTexture(2, elevation, "elevationMap");
+  try {
+    if (!buffer || !framebuffer) throw new Error("WebGL allocation failed");
+    gl.bindBuffer(gl.ARRAY_BUFFER, buffer);
+    gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1,-1, 3,-1, -1,3]), gl.STATIC_DRAW);
+    gl.enableVertexAttribArray(0);
+    gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
+
+    const cloud = pass(cloudFragment);
+    const sky = pass(fragment);
+    const radius = sky.loc("lunarRadius"), mist = sky.loc("mist");
+    gl.uniform1i(sky.loc("albedoMap"), 1);
+    gl.uniform1i(sky.loc("elevationMap"), 2);
+    gl.uniform1i(sky.loc("cloudLayer"), 3);
+
+    texture(0, 256, makeNoise());
+    texture(1);
+    texture(2);
+    const vapor = texture(3);
+    let cw = 0, ch = 0;
 
     function setMoon(color: HTMLImageElement, relief: HTMLImageElement) {
+      gl.useProgram(sky.program);
       for (const [slot, source] of [color, relief].entries()) {
         gl.activeTexture(gl.TEXTURE1 + slot);
         gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, source);
@@ -110,24 +128,50 @@ export function skyRenderer(gl: WebGLRenderingContext) {
         gl.generateMipmap(gl.TEXTURE_2D);
         gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
       }
-      gl.uniform1f(loc("mapsReady"), 1);
+      gl.uniform1f(sky.loc("mapsReady"), 1);
     }
 
-    function draw(frame: SkyFrame, elapsed: number, arc = 1) {
+    function draw(frame: SkyFrame, elapsed: number, arc = 1, view: ViewOffset = [0,0]) {
       const w = gl.drawingBufferWidth, h = gl.drawingBufferHeight;
-      gl.viewport(0, 0, w, h);
-      gl.uniform2f(res, w, h);
-      gl.uniform2f(sun, frame.sunX, .252 + arc * (frame.sunY - .252));
-      gl.uniform2f(moon, frame.moonX, .252 + arc * (frame.moonY - .252));
-      gl.uniform1f(time, elapsed);
-      gl.uniform1f(day, frame.day);
-      gl.uniform1f(clouds, frame.cover);
-      gl.uniform3fv(light, lunarLight(frame.phase));
-      gl.uniform2fv(spin, domeRotation(frame.drift));
+      if (!w || !h) return;
+      const [width, height] = cloudDimensions(w, h);
+      const light = lunarLight(frame.phase), rotation = domeRotation(frame.drift);
+
+      function prepare(layer: ReturnType<typeof pass>, x: number, y: number) {
+        gl.useProgram(layer.program);
+        gl.viewport(0, 0, x, y);
+        gl.uniform2f(layer.res, x, y);
+        gl.uniform2f(layer.sun, frame.sunX, .252 + arc * (frame.sunY - .252));
+        gl.uniform2f(layer.moon, frame.moonX, .252 + arc * (frame.moonY - .252));
+        gl.uniform1f(layer.time, elapsed);
+        gl.uniform1f(layer.day, frame.day);
+        gl.uniform1f(layer.cover, frame.cover);
+        gl.uniform3fv(layer.light, light);
+        gl.uniform2fv(layer.spin, rotation);
+        gl.uniform2fv(layer.eye, view);
+      }
+
+      gl.bindFramebuffer(gl.FRAMEBUFFER, framebuffer);
+      if (width !== cw || height !== ch) {
+        gl.activeTexture(gl.TEXTURE3);
+        gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, width, height, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
+        gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, vapor, 0);
+        if (gl.checkFramebufferStatus(gl.FRAMEBUFFER) !== gl.FRAMEBUFFER_COMPLETE) {
+          throw new Error("Cloud framebuffer unavailable");
+        }
+        cw = width;
+        ch = height;
+      }
+      prepare(cloud, cw, ch);
+      gl.drawArrays(gl.TRIANGLES, 0, 3);
+
+      gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+      prepare(sky, w, h);
       gl.uniform1f(radius, moonRadius(w, h));
       gl.uniform1f(mist, frame.mist);
       gl.drawArrays(gl.TRIANGLES, 0, 3);
     }
+
     return { draw, dispose, setMoon };
   } catch (error) {
     dispose();
