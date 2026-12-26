@@ -114,12 +114,24 @@ export function skyRenderer(gl: WebGLRenderingContext) {
     gl.uniform1i(sky.loc("albedoMap"), 1);
     gl.uniform1i(sky.loc("elevationMap"), 2);
     gl.uniform1i(sky.loc("cloudLayer"), 3);
+    gl.uniform1i(sky.loc("stellarMap"), 4);
+    const catalogueReady = sky.loc("catalogueReady");
 
     texture(0, 256, makeNoise());
     texture(1);
     texture(2);
     const vapor = texture(3);
+    texture(4);
     let cw = 0, ch = 0;
+
+    function setStars(map: HTMLCanvasElement | null) {
+      gl.useProgram(sky.program);
+      if (map) {
+        gl.activeTexture(gl.TEXTURE4);
+        gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, map);
+      }
+      gl.uniform1f(catalogueReady, map ? 1 : 0);
+    }
 
     function setMoon(color: HTMLImageElement, relief: HTMLImageElement) {
       gl.useProgram(sky.program);
@@ -178,7 +190,7 @@ export function skyRenderer(gl: WebGLRenderingContext) {
       gl.drawArrays(gl.TRIANGLES, 0, 3);
     }
 
-    return { draw, dispose, setMoon };
+    return { draw, dispose, setMoon, setStars };
   } catch (error) {
     dispose();
     throw error;

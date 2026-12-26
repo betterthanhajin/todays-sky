@@ -1,8 +1,8 @@
 // The camera looks through a fixed window. Project each ray onto a distant
 // spinning celestial sphere. Translating the observer does not move the stars.
 export const celestial = `
-uniform float lunarRadius, mapsReady;
-uniform sampler2D albedoMap, elevationMap;
+uniform float lunarRadius, mapsReady, catalogueReady;
+uniform sampler2D albedoMap, elevationMap, stellarMap;
 const float tau = 6.28318530718;
 
 vec3 starField(vec2 spherical, float latitudeScale, float count, float threshold, float size) {
@@ -27,11 +27,21 @@ vec3 starlight(vec2 q, float up) {
   vec3 ray=normalize(vec3(q.x,up,.94));
   ray.xy=mat2(.929,.370,-.370,.929)*ray.xy;
   ray.xz=mat2(spin.x,-spin.y,spin.y,spin.x)*ray.xz;
-  vec2 dome=vec2(atan(ray.x,ray.z),asin(clamp(ray.y,-1.,1.)))/tau+vec2(.5,.25);
-  float scale=length(ray.xz);
-  vec3 stars=starField(dome,scale,317.,.946,1.18)
-    +starField(dome,scale,688.,.951,.76)*.81
-    +starField(dome,scale,167.,.982,1.8);
+  vec3 stars;
+  if(catalogueReady>.5) {
+    vec2 uv=gl_FragCoord.xy/res;
+    vec4 point=texture2D(stellarMap,vec2(uv.x,1.-uv.y));
+    float twinkle=.94+.06*sin(1.45*time+uv.x*69.+uv.y*97.);
+    stars=point.rgb*point.a*twinkle;
+  } else {
+    // The original field is a fallback if no catalogue texture is available.
+    vec2 dome=vec2(atan(ray.x,ray.z),asin(clamp(ray.y,-1.,1.)))/tau+vec2(.5,.25);
+    float scale=length(ray.xz);
+    stars=starField(dome,scale,317.,.946,1.18)
+      +starField(dome,scale,688.,.951,.76)*.81
+      +starField(dome,scale,167.,.982,1.8);
+  }
+  stars*=1.-smoothstep(.008,.268,day);
   // Sample the dust along a tilted great circle, without a longitude seam.
   float band=dot(ray,vec3(.62,.42,.66));
   vec2 dust=vec2(ray.x-ray.z,ray.y+ray.z*.15);
