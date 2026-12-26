@@ -21,10 +21,10 @@ export function useSky() {
 
   const samePlace = reading?.place === place;
   const data = samePlace ? reading?.data ?? null : null;
-  const zone = data?.zone ?? (place === ansan ? fallbackZone : undefined);
+  const zone = data?.zone ?? (place === ansan ? fallbackZone : Intl.DateTimeFormat().resolvedOptions().timeZone);
   const local = useMemo(() => {
     if (!clock) return { date: "", minute: 720 };
-    return clockAt(clock, zone || Intl.DateTimeFormat().resolvedOptions().timeZone);
+    return clockAt(clock, zone);
   }, [clock, zone]);
 
   useEffect(() => {
@@ -142,7 +142,7 @@ export function useSky() {
   }, [data]);
 
   return {
-    name: place.name, data, times, local, locating, notice, locate, reset,
+    name: place.name, place, clock, zone, data, times, local, locating, notice, locate, reset,
     retry: () => setVersion(value => value + 1),
     state: !samePlace ? "pending" : !data ? "example" :
       reading?.stale || data.date !== calendarDay ? "stale" : "ready",

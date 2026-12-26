@@ -20,6 +20,12 @@ export function moonRadius(width: number, height: number) {
   return Math.min(.043, .082 * width / height);
 }
 
+// Share the same pixel grid between the sky and the catalogue texture.
+export function skyDimensions(w: number, h: number, density: number) {
+  const factor = Math.min(density || 1, 2, Math.sqrt(980000 / (w * h)));
+  return { width: Math.max(1, Math.round(w * factor)), height: Math.max(1, Math.round(h * factor)) };
+}
+
 // Atmospheric scattering changes slowly across adjacent pixels. Preserve
 // full display detail for stars, the Moon and mountains in the final pass.
 export function cloudDimensions(width: number, height: number): ViewOffset {

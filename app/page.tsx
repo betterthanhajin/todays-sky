@@ -4,7 +4,8 @@ import { useMemo, useRef, useState, type PointerEvent } from "react";
 import SkyShader from "@/components/SkyShader";
 import { cameraTarget, type ViewOffset } from "@/lib/sky-depth";
 import { useSky } from "@/components/useSky";
-import { DAY, dragTime, skyMoment, timeLabel } from "@/lib/sky-time";
+import { starVisibility } from "@/lib/sky-stars";
+import { DAY, dragTime, instantAtMinute, skyMoment, timeLabel } from "@/lib/sky-time";
 
 const dates = new Intl.DateTimeFormat("ko-KR", {
   timeZone: "UTC", month: "long", day: "numeric", weekday: "long",
@@ -15,6 +16,13 @@ type Gesture = { id: number; x: number; start: number; width: number; moved: boo
 
 const icons = {
   sky: <><path d="M2 16h20M5.5 20h13M5 16a7 7 0 0 1 14 0M12 3v2M4.1 6.9l1.5 1.5M20 6.9l-1.5 1.5"/></>,
+  constellation: <>
+    <path d="m3.7 15 5-9 6 4.5 5-6m-5 6L18 19" />
+    <g fill="currentColor">
+      <circle cx="3.7" cy="15" r="1.45" /><circle cx="8.7" cy="6" r="1.5" />
+      <circle cx="14.7" cy="10.5" r="1.5" /><circle cx="19.7" cy="4.5" r="1" /><circle cx="18" cy="19" r="1.4" />
+    </g>
+  </>,
   pin: <><path d="M20 10c0 5.5-8 12-8 12S4 15.5 4 10a8 8 0 1 1 16 0Z"/><circle cx="12" cy="10" r="2.8"/></>,
   sunrise: <path d="M2 18h20M5 21h14M6 18a6 6 0 0 1 12 0M12 8V2m-3 3 3-3 3 3M3 10l1.8 1.8M21 10l-1.8 1.8"/>,
   sunset: <path d="M2 18h20M5 21h14M6 18a6 6 0 0 1 12 0M12 2v6M9 5l3 3 3-3M3 10l1.8 1.8M21 10l-1.8 1.8"/>,
@@ -53,7 +61,8 @@ function Timeline({ minute, rise, set, change, label }: {
 }
 
 export default function Home() {
-  const { name, data, times, local, state, locating, notice, locate, reset, retry } = useSky();
+  const { name, place, clock, zone, data, times, local, state, locating, notice, locate, reset, retry } = useSky();
+  const [guides, setGuides] = useState(false);
   const [selection, select] = useState<Selection>(null);
   const [touched, setTouched] = useState(false);
   const gesture = useRef<Gesture | null>(null);
@@ -62,8 +71,12 @@ export default function Home() {
   const preview = typeof selection === "string" ? times[selection] : selection;
   const minute = preview ?? local.minute;
   const live = preview === null;
+  const observer = useMemo(() => clock ? {
+    lat: place.lat, lng: place.lng, instant: instantAtMinute(clock, zone, minute),
+  } : null, [clock, zone, minute, place]);
   const moment = useMemo(() => skyMoment(minute, preview, times.sunrise, times.sunset,
     data, times.moonrise, times.moonset, data?.phaseValue), [minute, preview, times, data]);
+  const daylightHint = guides && starVisibility(moment.frame.day) < .16;
   const date = local.date ? dates.format(new Date(local.date + "T12:00:00Z")) : "";
   const loading = state === "pending";
   const status = loading ? "하늘을 불러오는 중" : state === "example" ? "예시 하늘"
@@ -105,14 +118,18 @@ export default function Home() {
 
   return (
     <main className="sky" data-state={state} data-live={live}>
-      <SkyShader frame={moment.frame} viewpoint={viewpoint} />
+      <SkyShader frame={moment.frame} viewpoint={viewpoint} observer={observer} guides={guides} />
       <div className="veil" aria-hidden="true" />
       <div className="swipe" aria-hidden="true" onPointerDown={start} onPointerMove={move}
         onPointerUp={end} onPointerCancel={end} onLostPointerCapture={end} onPointerLeave={end} />
       <header>
         <h1 lang="en"><Icon name="sky" />Today’s Sky</h1>
-        <button className="place" aria-haspopup="dialog" aria-label={name + " · 위치와 날씨 정보"}
-          onClick={() => dialog.current?.showModal()}><Icon name="pin" />{name}</button>
+        <div className="actions">
+          <button type="button" className="constellations" aria-pressed={guides}
+            onClick={() => setGuides(on => !on)}><Icon name="constellation" />별자리</button>
+          <button className="place" aria-haspopup="dialog" aria-label={name + " · 위치와 날씨 정보"}
+            onClick={() => dialog.current?.showModal()}><Icon name="pin" />{name}</button>
+        </div>
       </header>
 
       <section className="reading" aria-label="선택한 시간의 하늘">
@@ -127,7 +144,8 @@ export default function Home() {
       </section>
 
       <section className="controls" aria-label="시간 바꾸기">
-        {!touched && <p className="hint"><Icon name="left" />하늘을 좌우로 밀어 보세요<Icon name="right" /></p>}
+        {daylightHint ? <p className="hint star-hint" role="status">시간을 밤으로 옮기면 별자리가 보여요</p>
+          : !touched && <p className="hint"><Icon name="left" />하늘을 좌우로 밀어 보세요<Icon name="right" /></p>}
         <div className="shortcuts">
           <button className="event" aria-pressed={minute === times.sunrise && !live}
             onClick={() => choose("sunrise")}>
@@ -162,6 +180,7 @@ export default function Home() {
           <p role="status" className="notice">{notice}</p>
           <p>현재 위치를 선택하면 위도와 경도를 소수 둘째 자리로 반올림해 날씨와 해 뜨는 시간을 조회해요.</p>
           <p>하늘은 일출·일몰 시각과 구름의 양에 맞춰 그려요. 시간을 옮기면 해당 시간대의 예보를 사용해요.</p>
+          <p>별자리는 선택한 장소와 시간에 남동쪽을 바라본 모습이에요. 달의 위치와 크기는 실제와 다를 수 있어요.</p>
           {(state === "example" || state === "stale") && <div className="retry">
             <span>{data ? "최근에 받은 날씨를 표시하고 있어요." : "날씨를 불러오지 못해 예시 하늘을 보여 드려요."}</span>
             <button onClick={retry}>다시 시도</button>
@@ -170,6 +189,7 @@ export default function Home() {
             <a href="https://open-meteo.com/" target="_blank" rel="noopener noreferrer">Open-Meteo</a>
             <a href="https://sunrisesunset.io/api/" target="_blank" rel="noopener noreferrer">SunriseSunset.io</a>
             <a href="/moon/credits.txt" target="_blank" rel="noopener noreferrer" aria-label="달 표면 자료 출처, NASA LRO">NASA LRO</a>
+            <a href="/stars/credits.txt" target="_blank" rel="noopener noreferrer" aria-label="별과 별자리 자료 출처">별자리 자료</a>
           </footer>
         </div>
       </dialog>

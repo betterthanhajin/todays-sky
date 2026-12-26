@@ -1,7 +1,9 @@
 "use client";
 
-import { useEffect, useMemo, useRef, type CSSProperties, type RefObject } from "react";
-import { easeView, fallbackMoon, type ViewOffset } from "@/lib/sky-depth";
+import { useCallback, useEffect, useMemo, useRef, type CSSProperties, type RefObject } from "react";
+import StarChart from "./StarChart";
+import type { Observer } from "@/lib/sky-stars";
+import { easeView, fallbackMoon, skyDimensions, type ViewOffset } from "@/lib/sky-depth";
 import { advanceNight } from "@/lib/sky-meteor";
 import { skyRenderer, type SkyFrame } from "@/lib/sky-renderer";
 
@@ -15,13 +17,22 @@ async function decodeMoonMap(file: string) {
   return image;
 }
 
-export default function SkyShader({ frame, viewpoint }: {
+export default function SkyShader({ frame, viewpoint, observer, guides }: {
+  observer: Observer | null;
+  guides: boolean;
   frame: SkyFrame;
   viewpoint: RefObject<ViewOffset>;
 }) {
   const canvas = useRef<HTMLCanvasElement>(null);
   const latest = useRef(frame);
+  const field = useRef<HTMLCanvasElement | null>(null);
+  const uploadStars = useRef(false);
   const refresh = useRef<(() => void) | null>(null);
+  const setMap = useCallback((map: HTMLCanvasElement | null) => {
+    field.current = map;
+    uploadStars.current = true;
+    refresh.current?.();
+  }, []);
   useEffect(() => {
     latest.current = frame;
     refresh.current?.();
@@ -35,6 +46,7 @@ export default function SkyShader({ frame, viewpoint }: {
     let maps: MoonMaps | undefined, loadingMaps = false, closed = false;
     let raf = 0, previous = 0, elapsed = 0, nightSeconds = 0;
     let dirty = true, arc = 1;
+    let width = 0, height = 0;
     const minStep = 1000 / 20;
     const eye: ViewOffset = [0, 0];
 
@@ -59,6 +71,16 @@ export default function SkyShader({ frame, viewpoint }: {
         eye[0] = easeView(eye[0], viewpoint.current[0], dt, reduced);
         eye[1] = easeView(eye[1], viewpoint.current[1], dt, reduced);
         try {
+          // Resizing clears a WebGL buffer. Do it inside the draw call so
+          // rotating a phone cannot present a blank frame between paints.
+          if (width && height) {
+            if (view!.width !== width) view!.width = width;
+            if (view!.height !== height) view!.height = height;
+          }
+          if (uploadStars.current) {
+            driver.setStars(field.current);
+            uploadStars.current = false;
+          }
           driver.draw(latest.current, elapsed, arc, eye, nightSeconds);
         } catch {
           fallback();
@@ -80,11 +102,7 @@ export default function SkyShader({ frame, viewpoint }: {
       const { clientWidth: w, clientHeight: h } = view;
       if (!w || !h) return;
       arc = Number.parseFloat(getComputedStyle(view).getPropertyValue("--arc")) || 1;
-      // Limit fragment work on high-density screens, including desktop Retina displays.
-      const factor = Math.min(window.devicePixelRatio || 1, 2, Math.sqrt(980000 / (w * h)));
-      const width = Math.max(1, Math.round(w * factor)), height = Math.max(1, Math.round(h * factor));
-      if (view.width !== width) view.width = width;
-      if (view.height !== height) view.height = height;
+      ({ width, height } = skyDimensions(w, h, window.devicePixelRatio));
       repaint();
     }
 
@@ -128,6 +146,7 @@ export default function SkyShader({ frame, viewpoint }: {
         });
         if (!gl) return;
         driver = skyRenderer(gl);
+        uploadStars.current = true;
         restoreMoon();
         measure();
       } catch {
@@ -137,8 +156,8 @@ export default function SkyShader({ frame, viewpoint }: {
     }
 
     refresh.current = repaint;
-    const observer = new ResizeObserver(measure);
-    observer.observe(view);
+    const resize = new ResizeObserver(measure);
+    resize.observe(view);
     view.addEventListener("webglcontextlost", lost);
     view.addEventListener("webglcontextrestored", start);
     document.addEventListener("visibilitychange", visibility);
@@ -149,7 +168,7 @@ export default function SkyShader({ frame, viewpoint }: {
       closed = true;
       refresh.current = null;
       pause();
-      observer.disconnect();
+      resize.disconnect();
       driver?.dispose();
       view.removeEventListener("webglcontextlost", lost);
       view.removeEventListener("webglcontextrestored", start);
@@ -168,16 +187,17 @@ export default function SkyShader({ frame, viewpoint }: {
   }, [frame.phase]);
   const glow = Math.max(0, 1 - Math.abs(frame.sunY - .252) * 9) * Math.min(1, 4 * frame.day);
   return (
-    <div className="horizon" aria-hidden="true">
+    <div className="horizon">
+      <canvas ref={canvas} className="sky-window" aria-hidden="true" />
       <div className="light-sky" style={{ opacity: frame.day }} />
       <div className="dusk" style={{ opacity: glow }} />
+      <StarChart frame={frame} observer={observer} enabled={guides} onMap={setMap} />
       <div className="orb solar" style={position(frame.sunX, frame.sunY, Math.min(1, 2 * frame.day))} />
       <div className="orb lunar" style={{
         ...position(frame.moonX, frame.moonY, (1 - frame.day) * moon.visibility),
         clipPath: moon.clipPath,
       }} />
       <div className="hills" />
-      <canvas ref={canvas} />
     </div>
   );
 }

@@ -143,3 +143,9 @@ export function guideLayout(figures: Catalogue["figures"], field: Field, bounds:
   }
   return guides;
 }
+
+// Match the twilight fade of the star texture in sky-celestial.ts.
+export function starVisibility(day: number) {
+  const t = Math.max(0, Math.min(1, (day - .008) / .26));
+  return 1 - t * t * (3 - 2 * t);
+}
