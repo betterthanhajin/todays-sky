@@ -1,11 +1,11 @@
 import { NextRequest, NextResponse } from "next/server";
-import { parsePlace } from "@/lib/sky-time";
+import { clockAt, parsePlace } from "@/lib/sky-time";
 import { reportFrom } from "@/lib/sky-report";
 
-async function read(url: URL) {
+async function read(url: URL, fresh = false) {
   try {
     const response = await fetch(url, {
-      next: { revalidate: 600 },
+      ...fresh ? { cache: "no-store" } : { next: { revalidate: 600 } },
       signal: AbortSignal.timeout(5200),
     });
     return response.ok ? await response.json() : null;
@@ -25,10 +25,17 @@ export async function GET(req: NextRequest) {
   forecast.search = new URLSearchParams({
     latitude: lat, longitude: lng, timezone: "auto", timeformat: "unixtime",
     current: "cloud_cover,weather_code", hourly: "cloud_cover,weather_code",
-    forecast_days: "1", daily: "sunrise,sunset",
+    forecast_days: "1", daily: "sunrise,sunset,daylight_duration",
   }).toString();
 
-  const report = reportFrom(...await Promise.all([read(sun), read(forecast)]));
+  const load = async (fresh: boolean) =>
+    reportFrom(...await Promise.all([read(sun, fresh), read(forecast, fresh)]));
+  let report = await load(false);
+  // A ten-minute provider cache may still refer to yesterday when a city
+  // crosses midnight. Retry once without it, keeping stale data on failure.
+  if (report && clockAt(new Date(), report.zone).date !== report.date) {
+    report = await load(true) ?? report;
+  }
   if (!report) return NextResponse.json({ error: "하늘 정보를 불러오지 못했어요." }, { status: 502 });
   return NextResponse.json(report, { headers: { "Cache-Control": "private, no-store" } });
 }

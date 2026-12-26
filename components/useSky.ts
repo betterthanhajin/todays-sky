@@ -1,9 +1,10 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
+import type { SkyPlace } from "@/lib/sky-places";
 import { clockAt, type SkyData } from "@/lib/sky-time";
 
-type Place = { lat: number; lng: number; name: string };
+type Place = Pick<SkyPlace, "lat" | "lng" | "name"> & Partial<Pick<SkyPlace, "id" | "zone" | "area">>;
 type Reading = { place: Place; data: SkyData | null; stale: boolean };
 
 const ansan: Place = { lat: 37.32, lng: 126.83, name: "안산" };
@@ -24,7 +25,7 @@ export function useSky() {
   const samePlace = reading?.place === place;
   const data = samePlace ? reading?.data ?? null : null;
   const cached = lastZone?.place.lat === place.lat && lastZone.place.lng === place.lng ? lastZone.zone : null;
-  const knownZone = data?.zone ?? (place === ansan ? fallbackZone : cached);
+  const knownZone = place.zone ?? data?.zone ?? (place === ansan ? fallbackZone : cached);
   const zone = knownZone ?? Intl.DateTimeFormat().resolvedOptions().timeZone;
   const local = useMemo(() => {
     if (!clock) return { date: "", minute: 720 };
@@ -69,13 +70,15 @@ export function useSky() {
         const response = await fetch("/api/sky?" + params, { signal: controller.signal, cache: "no-store" });
         if (!response.ok) throw new Error("Weather unavailable");
         const value: SkyData = await response.json();
-        if (!value.zone || !value.date || !Number.isFinite(Date.parse(value.sunrise))
-          || !Number.isFinite(Date.parse(value.sunset)) || !Array.isArray(value.hours)) {
+        const polar = value.polar === "day" || value.polar === "night";
+        const pair = value.sunrise && value.sunset && Number.isFinite(Date.parse(value.sunrise))
+          && Number.isFinite(Date.parse(value.sunset));
+        if (!value.zone || !value.date || (!polar && !pair) || !Array.isArray(value.hours)) {
           throw new Error("Incomplete sky report");
         }
         const today = clockAt(new Date(), value.zone).date;
         if (!active) return;
-        if (place !== ansan) setLastZone({ place, zone: value.zone });
+        if (place !== ansan && !place.id) setLastZone({ place, zone: value.zone });
         setReading({ place, data: value, stale: today !== value.date });
       } catch {
         if (active) {
@@ -130,24 +133,36 @@ export function useSky() {
     }, { timeout: 8000, maximumAge: tenMinutes, enableHighAccuracy: false });
   }
 
-  function reset() {
+  function selectPlace(next?: SkyPlace) {
+    // A late GPS callback must never replace a subsequent city selection.
     locationRequest.current.id++;
     setLocating(false);
     setNotice("");
-    setPlace(ansan);
+    if (!next || (next.lat === ansan.lat && next.lng === ansan.lng)) {
+      setPlace(ansan);
+      return;
+    }
+    try {
+      // Older browsers can be missing newly created IANA zones.
+      clockAt(new Date(), next.zone);
+      setPlace(next);
+    } catch {
+      setPlace({ ...next, zone: undefined });
+    }
   }
 
   const times = useMemo(() => {
     const minute = (value?: string | null) => value && data
-      ? clockAt(new Date(value), data.zone).minute : null;
+      ? clockAt(new Date(value), zone).minute : null;
     return {
       sunrise: minute(data?.sunrise) ?? 360, sunset: minute(data?.sunset) ?? 1080,
       moonrise: minute(data?.moonrise), moonset: minute(data?.moonset),
     };
-  }, [data]);
+  }, [data, zone]);
 
   return {
-    name: place.name, place, clock, zone, deviceZone: !knownZone, data, times, local, locating, notice, locate, reset,
+    name: place.name, place, clock, zone, deviceZone: !knownZone, data, times, local, locating, notice, locate,
+    selectPlace, isDefault: place === ansan, isDevice: place !== ansan && !place.id,
     retry: () => setVersion(value => value + 1),
     state: !samePlace ? "pending" : !data ? "example" :
       reading?.stale || data.date !== calendarDay ? "stale" : "ready",

@@ -108,3 +108,16 @@ test('a missing forecast or sun time gives an explicit fallback without an inven
   assert.equal(midnight.frame.phase, 0);
   assert.ok(midnight.frame.moonY > .3);
 });
+
+test('polar skies stay on the same side of the horizon when the time changes', async () => {
+  const { skyMoment } = await import('../lib/sky-time.ts');
+  for (const polar of ['day', 'night']) {
+    for (const at of [0, 360, 720, 1080, 1439]) {
+      const moment = skyMoment(at, at, 360, 1080, { polar, hours: [], cloud: 42, weatherCode: 71 });
+      assert.equal(moment.label, polar === 'day' ? '백야' : '극야');
+      assert.equal(moment.weather, '눈');
+      assert.ok(polar === 'day' ? moment.frame.sunY > .25 : moment.frame.sunY < 0);
+      assert.ok(polar === 'day' ? moment.frame.day > .8 : moment.frame.day < .2);
+    }
+  }
+});

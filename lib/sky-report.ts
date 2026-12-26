@@ -5,14 +5,14 @@ interface SunResponse {
   results?: {
     date?: string; timezone?: string; sunrise?: string; sunset?: string;
     moonrise?: string; moonset?: string; moon_phase?: string;
-    moon_phase_value?: number; moon_illumination?: number;
+    moon_phase_value?: number; moon_illumination?: number; sun_status?: string;
   };
 }
 
 interface WeatherResponse {
   timezone?: string;
   current?: { time?: number; cloud_cover?: number; weather_code?: number };
-  daily?: { sunrise?: number[]; sunset?: number[] };
+  daily?: { sunrise?: number[]; sunset?: number[]; daylight_duration?: number[] };
   hourly?: { time?: number[]; cloud_cover?: number[]; weather_code?: number[] };
 }
 
@@ -54,8 +54,17 @@ export function reportFrom(sun?: SunResponse | null, weather?: WeatherResponse |
   const validSolar = rise && set && set > rise && dateOf(rise) === dateOf(set);
   const start = validSolar ? rise : wxRise;
   const end = validSolar ? set : wxSet;
-  if (!start || !end || end <= start || dateOf(start) !== dateOf(end)) return null;
-  const date = dateOf(start);
+  // At the poles one provider returns nulls and the other may return
+  // midnight for both events. Only an explicit status or duration is evidence.
+  const seconds = weather?.daily?.daylight_duration?.[0];
+  const polar = current?.sun_status === "midnight_sun" ? "day"
+    : current?.sun_status === "polar_night" ? "night"
+    : !validSolar && seconds === 0 ? "night"
+    : !validSolar && seconds === 86400 ? "day" : undefined;
+  const pair = start && end && end > start && dateOf(start) === dateOf(end);
+  if (!polar && !pair) return null;
+  const date = polar ? (today ? dateOf(today) : current?.date) : start && dateOf(start);
+  if (!date || !/^\d{4}-\d\d-\d\d$/.test(date)) return null;
   const hourly = weather?.hourly;
   const hours: SkyData["hours"] = [];
   if (Array.isArray(hourly?.time)) {
@@ -72,7 +81,9 @@ export function reportFrom(sun?: SunResponse | null, weather?: WeatherResponse |
   }
   const cloud = weather?.current?.cloud_cover, code = weather?.current?.weather_code;
   return {
-    zone, date, sunrise: start.toISOString(), sunset: end.toISOString(),
+    zone, date, polar,
+    sunrise: !polar && start ? start.toISOString() : null,
+    sunset: !polar && end ? end.toISOString() : null,
     moonrise: localDate(current?.moonrise)?.toISOString() ?? null,
     moonset: localDate(current?.moonset)?.toISOString() ?? null,
     moonPhase: typeof current?.moon_phase === "string" ? current.moon_phase : null,

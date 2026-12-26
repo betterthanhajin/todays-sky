@@ -91,6 +91,7 @@ export function moonAt(minute: number, rise: number, set: number) {
 }
 
 export interface Forecast {
+  polar?: "day" | "night";
   cloud: number | null;
   weatherCode: number | null;
   hours: { minute: number; cloud: number; code: number }[];
@@ -99,8 +100,8 @@ export interface Forecast {
 export interface SkyData extends Forecast {
   date: string;
   zone: string;
-  sunrise: string;
-  sunset: string;
+  sunrise: string | null;
+  sunset: string | null;
   moonrise: string | null;
   moonset: string | null;
   moonPhase: string | null;
@@ -135,11 +136,20 @@ export function dragTime(origin: number, distance: number, width: number) {
   return clampMinute(width > 0 ? origin + distance / width * DAY : origin);
 }
 
+function polarLight(minute: number, polar: "day" | "night") {
+  // An illustrative continuous path with no artificial sunrise at midnight.
+  const angle = 2 * Math.PI * minute / DAY;
+  const high = (1 - Math.cos(angle)) / 2;
+  return polar === "day"
+    ? { x: .5 - .3 * Math.sin(angle), altitude: .09 + .56 * high, day: .86 + .14 * high, label: "백야" }
+    : { x: .5, altitude: -1, day: .12 * high, label: "극야" };
+}
+
 export function skyMoment(
   minute: number, preview: number | null, sunrise: number, sunset: number, data: Forecast | null,
   moonrise?: number | null, moonset?: number | null, phase?: number | null,
 ) {
-  const solar = sunlightAt(minute, sunrise, sunset);
+  const solar = data?.polar ? polarLight(minute, data.polar) : sunlightAt(minute, sunrise, sunset);
   const lunar = moonrise != null && moonset != null
     ? moonAt(minute, moonrise, moonset) : moonAt(minute, sunset, sunrise);
   const weather = data ? weatherAt(data, preview) : { cloud: null, code: null };

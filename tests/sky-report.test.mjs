@@ -52,3 +52,32 @@ test('ignores stale astronomy data across local midnight', () => {
   assert.equal(Date.parse(data.sunrise), Date.parse(dawn));
   assert.equal(data.phaseValue, null);
 });
+
+test('the Arctic keeps its local weather without inventing solar events', () => {
+  for (const [status, polar, daylight] of [['polar_night', 'night', 0], ['midnight_sun', 'day', 86400]]) {
+    const ts = epoch('2026-12-25T23:00:00Z');
+    const arctic = { status: 'OK', results: {
+      date, timezone: 'Europe/Oslo', sunrise: null, sunset: null, sun_status: status,
+    } };
+    const forecast = { timezone: 'Europe/Oslo', current: { time: ts, weather_code: 71, cloud_cover: 27 },
+      daily: { sunrise: [ts], sunset: [ts], daylight_duration: [daylight] },
+      hourly: { time: [ts], weather_code: [71], cloud_cover: [27] } };
+    for (const data of [reportFrom(arctic, forecast), reportFrom(null, forecast), reportFrom(arctic, null)]) {
+      assert.ok(data);
+      assert.equal(data.polar, polar);
+      assert.equal(data.date, date);
+      assert.equal(data.sunrise, null);
+      assert.equal(data.sunset, null);
+    }
+    assert.deepEqual(reportFrom(arctic, forecast).hours, [{ minute: 0, code: 71, cloud: 27 }]);
+    const stale = { ...arctic, results: { ...arctic.results, date: '2026-12-25' } };
+    assert.equal(reportFrom(stale, weather).polar, undefined);
+  }
+});
+
+test('equal solar times without a polar status or known daylight are not evidence of a polar day', () => {
+  const ts = epoch('2026-12-26T12:00Z');
+  const empty = { timezone: 'UTC', daily: { sunrise: [ts], sunset: [ts] } };
+  assert.equal(reportFrom(null, empty), null);
+  assert.equal(reportFrom(null, { ...empty, daily: { ...empty.daily, daylight_duration: [null] } }), null);
+});

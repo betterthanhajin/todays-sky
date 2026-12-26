@@ -2,10 +2,12 @@
 
 import { useMemo, useRef, useState, type PointerEvent } from "react";
 import SkyShader from "@/components/SkyShader";
+import PlaceSearch from "@/components/PlaceSearch";
+import type { SkyPlace } from "@/lib/sky-places";
 import { cameraTarget, type ViewOffset } from "@/lib/sky-depth";
 import { useSky } from "@/components/useSky";
 import { starVisibility } from "@/lib/sky-stars";
-import { DAY, dragTime, skyMoment, timeLabel, timelineForDate } from "@/lib/sky-time";
+import { DAY, dragTime, skyMoment, timeLabel, timelineForDate, type SkyData } from "@/lib/sky-time";
 
 const dates = new Intl.DateTimeFormat("ko-KR", {
   timeZone: "UTC", month: "long", day: "numeric", weekday: "long",
@@ -38,11 +40,14 @@ function Icon({ name }: { name: keyof typeof icons }) {
     strokeWidth="1.65" strokeLinecap="round" strokeLinejoin="round">{icons[name]}</svg>;
 }
 
-function Timeline({ minute, rise, set, change, label }: {
+function Timeline({ minute, rise, set, change, label, polar }: {
+  polar?: SkyData["polar"];
   minute: number; rise: number; set: number; change: (value: number) => void; label: string;
 }) {
   const pct = (n: number) => (100 * n / (DAY - 1)) + "%";
-  const band = ["#7287b6", "#9997bd " + pct(Math.max(0, rise - 75)), "#ffa483 " + pct(rise),
+  const band = polar === "night" ? ["#667fa8", "#9997bd", "#667fa8"]
+    : polar === "day" ? ["#ffdf9e", "#fff1c0", "#ffdf9e"]
+    : ["#7287b6", "#9997bd " + pct(Math.max(0, rise - 75)), "#ffa483 " + pct(rise),
     "#ffdf9e " + pct(rise + (set - rise) * .19), "#fff1c0 " + pct(rise + (set - rise) * .72),
     "#fe9574 " + pct(set), "#9589b0 " + pct(Math.min(set + 95, DAY - 1)), "#667fa8"];
   return (
@@ -61,7 +66,9 @@ function Timeline({ minute, rise, set, change, label }: {
 }
 
 export default function Home() {
-  const { name, place, clock, zone, deviceZone, data, times, local, state, locating, notice, locate, reset, retry } = useSky();
+  const { name, place, clock, zone, deviceZone, data, times, local, state,
+    locating, notice, locate, selectPlace, isDefault, isDevice, retry } = useSky();
+  const [searchSession, setSearchSession] = useState(0);
   const [guides, setGuides] = useState(false);
   const [selection, select] = useState<Selection>(null);
   const [touched, setTouched] = useState(false);
@@ -80,6 +87,7 @@ export default function Home() {
   }, [instant, place]);
   const moment = useMemo(() => skyMoment(minute, preview, times.sunrise, times.sunset,
     data, times.moonrise, times.moonset, data?.phaseValue), [minute, preview, times, data]);
+  const polar = data?.polar;
   const daylightHint = guides && starVisibility(moment.frame.day) < .16;
   const date = local.date ? dates.format(new Date(local.date + "T12:00:00Z")) : "";
   const loading = state === "pending";
@@ -95,6 +103,12 @@ export default function Home() {
       const backwards = gesture.current ? value < gesture.current.start : value === minute - 1;
       select(resolve(value, backwards).minute);
     } else select(value);
+  }
+
+  function visit(target?: SkyPlace) {
+    selectPlace(target);
+    choose(null);
+    dialog.current?.close();
   }
 
   function lean(event: PointerEvent<HTMLDivElement>) {
@@ -137,7 +151,7 @@ export default function Home() {
           <button type="button" className="constellations" aria-pressed={guides}
             onClick={() => setGuides(on => !on)}><Icon name="constellation" />별자리</button>
           <button className="place" aria-haspopup="dialog" aria-label={name + " · 위치와 날씨 정보"}
-            onClick={() => dialog.current?.showModal()}><Icon name="pin" />{name}</button>
+            onClick={() => dialog.current?.showModal()}><Icon name="pin" /><span>{name}</span></button>
         </div>
       </header>
 
@@ -153,25 +167,27 @@ export default function Home() {
       </section>
 
       <section className="controls" aria-label="시간 바꾸기">
-        {daylightHint ? <p className="hint star-hint" role="status">시간을 밤으로 옮기면 별자리가 보여요</p>
+        {daylightHint ? <p className="hint star-hint" role="status">
+            {polar === "day" ? "백야에는 하늘이 밝아 별자리가 보이지 않아요" : "시간을 밤으로 옮기면 별자리가 보여요"}
+          </p>
           : !touched && <p className="hint"><Icon name="left" />하늘을 좌우로 밀어 보세요<Icon name="right" /></p>}
         <div className="shortcuts">
-          <button className="event" aria-pressed={minute === times.sunrise && !live}
+          <button className="event" disabled={!!polar} aria-pressed={!polar && minute === times.sunrise && !live}
             onClick={() => choose("sunrise")}>
-            <Icon name="sunrise" />일출 <b>{loading ? "--:--" : timeLabel(times.sunrise)}</b>
+            <Icon name="sunrise" />일출 <b>{polar ? "없음" : loading ? "--:--" : timeLabel(times.sunrise)}</b>
           </button>
           <button className="now" aria-pressed={live} aria-label="지금으로 돌아가기" onClick={() => choose(null)}>
             {live ? <i /> : <Icon name="clock" />}지금
           </button>
-          <button className="event" aria-pressed={minute === times.sunset && !live}
+          <button className="event" disabled={!!polar} aria-pressed={!polar && minute === times.sunset && !live}
             onClick={() => choose("sunset")}>
-            <Icon name="sunset" />일몰 <b>{loading ? "--:--" : timeLabel(times.sunset)}</b>
+            <Icon name="sunset" />일몰 <b>{polar ? "없음" : loading ? "--:--" : timeLabel(times.sunset)}</b>
           </button>
         </div>
-        <Timeline minute={minute} rise={times.sunrise} set={times.sunset} change={choose} label={moment.label} />
+        <Timeline polar={polar} minute={minute} rise={times.sunrise} set={times.sunset} change={choose} label={moment.label} />
       </section>
 
-      <dialog ref={dialog} aria-labelledby="place-title" onClick={event => {
+      <dialog ref={dialog} aria-labelledby="place-title" onClose={() => setSearchSession(n => n + 1)} onClick={event => {
         if (event.target === event.currentTarget) dialog.current?.close();
       }}>
         <div className="sheet">
@@ -179,27 +195,30 @@ export default function Home() {
             <h2 id="place-title">어디의 하늘을 볼까요?</h2>
             <button className="close" aria-label="닫기" onClick={() => dialog.current?.close()}><Icon name="close" /></button>
           </div>
-          <button className="choice" aria-pressed={name === "안산"} onClick={() => {
-            reset(); choose(null); dialog.current?.close();
-          }}><Icon name="pin" />안산 <small>기본 위치</small></button>
-          <button className="choice" aria-pressed={name === "현재 위치"} disabled={locating}
-            onClick={() => { choose(null); locate(); }}>
-            <Icon name="locate" />{locating ? "위치를 확인하고 있어요" : "현재 위치 사용"}
-          </button>
-          <p role="status" className="notice">{notice}</p>
-          <p>현재 위치를 선택하면 위도와 경도를 소수 둘째 자리로 반올림해 날씨와 해 뜨는 시간을 조회해요.</p>
-          <p>하늘은 일출·일몰 시각과 구름의 양에 맞춰 그려요. 시간을 옮기면 해당 시간대의 예보를 사용해요.</p>
-          <p>별자리는 선택한 장소와 시간에 남동쪽을 바라본 모습이에요. 달의 위치와 크기는 실제와 다를 수 있어요.</p>
-          {state === "example" && deviceZone && <p>현지 시간대를 확인하지 못해 기기 시각으로 별자리를 표시해요.</p>}
-          {(state === "example" || state === "stale") && <div className="retry">
-            <span>{data ? "최근에 받은 날씨를 표시하고 있어요." : "날씨를 불러오지 못해 예시 하늘을 보여 드려요."}</span>
-            <button onClick={retry}>다시 시도</button>
-          </div>}
+          <PlaceSearch key={searchSession} selected={place.id} onPick={visit}>
+            {place.area && <p className="selected-place">{name} · {place.area}</p>}
+            <button className="choice" aria-pressed={isDefault} onClick={() => visit()}>
+              <Icon name="pin" />안산 <small>기본 위치</small></button>
+            <button className="choice" aria-pressed={isDevice} disabled={locating}
+              onClick={() => { choose(null); locate(); }}>
+              <Icon name="locate" />{locating ? "위치를 확인하고 있어요" : "현재 위치 사용"}
+            </button>
+            <p role="status" className="notice">{notice}</p>
+            <p>현재 위치를 선택하면 위도와 경도를 소수 둘째 자리로 반올림해 날씨와 해 뜨는 시간을 조회해요.</p>
+            <p>하늘은 일출·일몰 시각과 구름의 양에 맞춰 그려요. 시간을 옮기면 해당 시간대의 예보를 사용해요.</p>
+            <p>별자리는 선택한 장소와 시간에 남동쪽을 바라본 모습이에요. 달의 위치와 크기는 실제와 다를 수 있어요.</p>
+            {state === "example" && deviceZone && <p>현지 시간대를 확인하지 못해 기기 시각으로 별자리를 표시해요.</p>}
+            {(state === "example" || state === "stale") && <div className="retry">
+              <span>{data ? "최근에 받은 날씨를 표시하고 있어요." : "날씨를 불러오지 못해 예시 하늘을 보여 드려요."}</span>
+              <button onClick={retry}>다시 시도</button>
+            </div>}
+          </PlaceSearch>
           <footer>
             <a href="https://open-meteo.com/" target="_blank" rel="noopener noreferrer">Open-Meteo</a>
             <a href="https://sunrisesunset.io/api/" target="_blank" rel="noopener noreferrer">SunriseSunset.io</a>
             <a href="/moon/credits.txt" target="_blank" rel="noopener noreferrer" aria-label="달 표면 자료 출처, NASA LRO">NASA LRO</a>
             <a href="/stars/credits.txt" target="_blank" rel="noopener noreferrer" aria-label="별과 별자리 자료 출처">별자리 자료</a>
+            <a href="/places/credits.txt" target="_blank" rel="noopener noreferrer" aria-label="지명 자료 출처, GeoNames">GeoNames</a>
           </footer>
         </div>
       </dialog>
