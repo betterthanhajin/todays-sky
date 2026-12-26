@@ -17,7 +17,8 @@ async function decodeMoonMap(file: string) {
   return image;
 }
 
-export default function SkyShader({ frame, viewpoint, observer, guides }: {
+export default function SkyShader({ frame, viewpoint, observer, guides, paused }: {
+  paused: boolean;
   observer: Observer | null;
   guides: boolean;
   frame: SkyFrame;
@@ -25,6 +26,12 @@ export default function SkyShader({ frame, viewpoint, observer, guides }: {
 }) {
   const canvas = useRef<HTMLCanvasElement>(null);
   const latest = useRef(frame);
+  const suspended = useRef(paused);
+  const syncVisibility = useRef<(() => void) | null>(null);
+  useEffect(() => {
+    suspended.current = paused;
+    syncVisibility.current?.();
+  }, [paused]);
   const field = useRef<HTMLCanvasElement | null>(null);
   const uploadStars = useRef(false);
   const refresh = useRef<(() => void) | null>(null);
@@ -59,7 +66,7 @@ export default function SkyShader({ frame, viewpoint, observer, guides }: {
 
     function draw(now: number) {
       raf = 0;
-      if (!driver || document.hidden) return;
+      if (!driver || document.hidden || suspended.current) return;
       // A preference change can reach this frame before the change event.
       // Draw one still sky even if the frame limiter would skip it.
       const reduced = motion.matches;
@@ -94,7 +101,7 @@ export default function SkyShader({ frame, viewpoint, observer, guides }: {
 
     function repaint() {
       dirty = true;
-      if (driver && !document.hidden && !raf) raf = requestAnimationFrame(draw);
+      if (driver && !document.hidden && !suspended.current && !raf) raf = requestAnimationFrame(draw);
     }
 
     function measure() {
@@ -112,7 +119,7 @@ export default function SkyShader({ frame, viewpoint, observer, guides }: {
       previous = 0;
     }
     function visibility() {
-      if (document.hidden) pause();
+      if (document.hidden || suspended.current) pause();
       else measure();
     }
     function lost(event: Event) {
@@ -155,6 +162,7 @@ export default function SkyShader({ frame, viewpoint, observer, guides }: {
       }
     }
 
+    syncVisibility.current = visibility;
     refresh.current = repaint;
     const resize = new ResizeObserver(measure);
     resize.observe(view);
@@ -166,6 +174,7 @@ export default function SkyShader({ frame, viewpoint, observer, guides }: {
 
     return () => {
       closed = true;
+      syncVisibility.current = null;
       refresh.current = null;
       pause();
       resize.disconnect();

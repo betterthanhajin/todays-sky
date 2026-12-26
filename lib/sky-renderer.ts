@@ -1,7 +1,8 @@
 import { cloudFragment } from "./sky-clouds";
 import { cloudDimensions, domeRotation, lunarLight, moonRadius, type ViewOffset } from "./sky-depth";
 import { meteorAt } from "./sky-meteor";
-import { vertex, fragment } from "./sky-shader";
+import { screenProgram, screenTriangle } from "./screen-pass";
+import { fragment } from "./sky-shader";
 
 export interface SkyFrame {
   sunX: number;
@@ -48,32 +49,9 @@ export function skyRenderer(gl: WebGLRenderingContext) {
     programs.forEach(p => gl.deleteProgram(p));
   }
 
-  function attach(program: WebGLProgram, kind: number, source: string) {
-    const shader = gl.createShader(kind);
-    if (!shader) throw new Error("WebGL shader unavailable");
-    try {
-      gl.shaderSource(shader, source);
-      gl.compileShader(shader);
-      if (!gl.getShaderParameter(shader, gl.COMPILE_STATUS)) {
-        throw new Error(gl.getShaderInfoLog(shader) ?? "Sky shader failed");
-      }
-      gl.attachShader(program, shader);
-    } finally {
-      gl.deleteShader(shader);
-    }
-  }
-
   function pass(source: string) {
-    const program = gl.createProgram();
-    if (!program) throw new Error("WebGL program unavailable");
+    const program = screenProgram(gl, source);
     programs.push(program);
-    attach(program, gl.VERTEX_SHADER, vertex);
-    attach(program, gl.FRAGMENT_SHADER, source);
-    gl.bindAttribLocation(program, 0, "position");
-    gl.linkProgram(program);
-    if (!gl.getProgramParameter(program, gl.LINK_STATUS)) {
-      throw new Error(gl.getProgramInfoLog(program) ?? "Sky shader link failed");
-    }
     gl.useProgram(program);
     const loc = (name: string) => gl.getUniformLocation(program, name);
     gl.uniform1i(loc("noiseMap"), 0);
@@ -102,10 +80,7 @@ export function skyRenderer(gl: WebGLRenderingContext) {
 
   try {
     if (!buffer || !framebuffer) throw new Error("WebGL allocation failed");
-    gl.bindBuffer(gl.ARRAY_BUFFER, buffer);
-    gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1,-1, 3,-1, -1,3]), gl.STATIC_DRAW);
-    gl.enableVertexAttribArray(0);
-    gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
+    screenTriangle(gl, buffer);
 
     const cloud = pass(cloudFragment);
     const sky = pass(fragment);

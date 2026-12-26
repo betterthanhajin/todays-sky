@@ -184,10 +184,11 @@ dialog::backdrop { background: #09142769; backdrop-filter: blur(7px); }
 .sheet-head { display: flex; align-items: center; justify-content: space-between; margin: 0 -10px 16px 0; }
 h2 { font-size: 19px; letter-spacing: -.03em; font-weight: 600; }
 .close { width: 44px; }
-.choice, .place-result, .place-search {
+.choice, .globe-launch, .place-result, .place-search {
   border: 1px solid #ffffff27; border-radius: 14px; width: 100%; font-size: 16px; gap: 10px;
   margin-bottom: 9px; min-height: 53px; justify-content: flex-start; padding: 12px 16px;
 }
+.globe-launch svg:last-child { margin-left: auto; }
 .choice small { margin-left: auto; opacity: .84; font-size: 13px; }
 :is(.choice, .place-result)[aria-pressed="true"] { background: #ffffff17; border-color: #dfedffb8; }
 .place-search { display: flex; align-items: center; padding-block: 0; }
@@ -212,7 +213,7 @@ h2 { font-size: 19px; letter-spacing: -.03em; font-weight: 600; }
 footer { display: flex; flex-wrap: wrap; gap: 0 16px; color: #bed2f2; font-size: 13px; margin: 13px 0 -10px; }
 footer a { display: inline-flex; align-items: center; min-height: 44px; }
 @media (hover: hover) {
-  .actions button:hover, .now[aria-pressed="true"]:hover, .choice:hover, .place-result:hover { background: #ffffff25; }
+  .actions button:hover, .now[aria-pressed="true"]:hover, .choice:hover, .globe-launch:hover, .place-result:hover { background: #ffffff25; }
   .event:hover { color: #ffdea1; }
 }
 @media (max-width: 390px) {

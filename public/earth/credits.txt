@@ -1,0 +1,29 @@
+Today's Sky | Earth view
+
+The daylight boundary follows the current time. The surface, clouds and
+night lights are reference images. They do not show live weather or power use.
+
+Surface, topography and bathymetry (August 2004)
+NASA Earth Observatory, Blue Marble Next Generation. Credit to Reto Stöckli,
+NASA Goddard Space Flight Center. Additional data from the USGS and NOAA.
+world.topo.bathy.200408.3x5400x2700.jpg
+https://science.nasa.gov/earth/earth-observatory/blue-marble-next-generation/base-topography-bathymetry/
+
+City lights (2016)
+NASA Earth Observatory images by Joshua Stevens, using Suomi NPP VIIRS
+data from Miguel Román, NASA's Goddard Space Flight Center.
+BlackMarble_2016_01deg.jpg
+https://science.nasa.gov/earth/earth-observatory/earth-at-night/maps/
+
+Cloud layer (Blue Marble, 2002)
+NASA Earth Observatory. Reto Stöckli and Robert Simmon, MODIS.
+cloud_combined_2048.jpg
+https://science.nasa.gov/earth/earth-observatory/the-blue-marble-true-color-global-imagery-at-1km-resolution/
+
+The maps were resized and encoded as 2048 by 1024 WebP textures.
+The globe's projection, lighting, atmosphere and labels are rendered locally.
+Approximate solar position follows NOAA's equations.
+https://gml.noaa.gov/grad/solcalc/solareqns.PDF
+
+See /places/credits.txt for GeoNames data and attribution.
+NASA does not sponsor or endorse Today's Sky.

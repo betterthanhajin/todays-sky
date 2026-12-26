@@ -71,3 +71,19 @@ test('city buttons prioritize the selection, never overlap or show distant-side 
     }
   }
 });
+
+test('nearby Japanese cities can be reached from the initial phone view without covering Ansan', () => {
+  const start = { ...home, id: 0, name: '안산' };
+  const capital = { lat:37.57,lng:126.98,id:1,name:'서울' };
+  const tokyo = { lat:35.69,lng:139.69,id:2,name:'도쿄' };
+  const shanghai = { lat:31.23,lng:121.47,id:3,name:'상하이' };
+  const pinList = [capital, tokyo, shanghai];
+  for (const [width, height, radius] of [[320,300,132],[390,500,174],[390,500,261]]) {
+    const pins = pinLayout(pinList, start, home, width, height, radius);
+    assert.deepEqual(pins.slice(0, 2).map(pin => pin.city.id), [0, 2]);
+    const [a, b] = pins;
+    assert.ok(b.x - a.x >= (a.width+b.width)/2);
+    assert.ok(Math.abs(b.pointX-b.x) <= b.width/2 - 2);
+    assert.ok(b.pointX > a.pointX);
+  }
+});

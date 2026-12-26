@@ -4,7 +4,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import type { SkyPlace } from "@/lib/sky-places";
 import { clockAt, type SkyData } from "@/lib/sky-time";
 
-type Place = Pick<SkyPlace, "lat" | "lng" | "name"> & Partial<Pick<SkyPlace, "id" | "zone" | "area">>;
+export type Place = Pick<SkyPlace, "lat" | "lng" | "name"> & Partial<Pick<SkyPlace, "id" | "zone" | "area">>;
 type Reading = { place: Place; data: SkyData | null; stale: boolean };
 
 const ansan: Place = { lat: 37.32, lng: 126.83, name: "안산" };
@@ -133,10 +133,14 @@ export function useSky() {
     }, { timeout: 8000, maximumAge: tenMinutes, enableHighAccuracy: false });
   }
 
-  function selectPlace(next?: SkyPlace) {
-    // A late GPS callback must never replace a subsequent city selection.
+  // A late GPS callback must never replace a subsequent city selection.
+  function cancelLocate() {
     locationRequest.current.id++;
     setLocating(false);
+  }
+
+  function selectPlace(next?: SkyPlace) {
+    cancelLocate();
     setNotice("");
     if (!next || (next.lat === ansan.lat && next.lng === ansan.lng)) {
       setPlace(ansan);
@@ -162,7 +166,7 @@ export function useSky() {
 
   return {
     name: place.name, place, clock, zone, deviceZone: !knownZone, data, times, local, locating, notice, locate,
-    selectPlace, isDefault: place === ansan, isDevice: place !== ansan && !place.id,
+    selectPlace, cancelLocate, isDefault: place === ansan, isDevice: place !== ansan && !place.id,
     retry: () => setVersion(value => value + 1),
     state: !samePlace ? "pending" : !data ? "example" :
       reading?.stale || data.date !== calendarDay ? "stale" : "ready",

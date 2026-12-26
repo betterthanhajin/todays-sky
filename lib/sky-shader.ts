@@ -1,10 +1,5 @@
 import { celestial } from "./sky-celestial";
 
-export const vertex = `
-attribute vec2 position;
-void main() { gl_Position = vec4(position, 0., 1.); }
-`;
-
 // X and Y of the sun and moon use the same normalized presentation space as
 // the horizon. Directions and distances below use square, aspect-correct units.
 export const atmosphere = `

@@ -76,23 +76,43 @@ export function pinLayout<T extends Landmark>(
 ) {
   const axes = cameraAxes(view);
   const pins: Pin<T>[] = [];
-  for (const city of [selected, ...cities]) {
+  nextCity: for (const city of [selected, ...cities]) {
     if (pins.length >= 9) break;
     const p = globeProject(axes, city);
     if (p.depth < .24) continue;
     const pointX = width/2 + p.x*radius, pointY = height/2 + p.y*radius;
     if (pointX < 9 || pointX > width-9 || pointY < 9 || pointY > height-9) continue;
-    if (pins.some(pin => Math.hypot(pin.pointX-pointX, pin.pointY-pointY) < 25)) continue;
+    if (pins.some(pin => Math.hypot(pin.pointX-pointX, pin.pointY-pointY) < 22)) continue;
     const w = Math.max(44, Math.min(112, [...city.name].length * 13 + 14));
-    // Alternate labels above and below their geographic anchors. The entire
-    // 44px hit rectangle has to fit and may never cover a different pin.
+    // The closest major city can be less than a button's width away.
+    // Split the shift between the first pair, keeping each anchor inside
+    // its own 44px target. Never move a dot away from its coordinates.
+    const first = pins[0];
+    if (pins.length === 1 && Math.abs(first.y - pointY) < 30) {
+      const dx = pointX - first.pointX;
+      const gap = (w + first.width) / 2 + 2;
+      if (Math.abs(dx) >= 22 && Math.abs(dx) < gap) {
+        const shift = Math.sign(dx) * (gap - Math.abs(dx)) / 2;
+        const x = pointX + shift, firstX = first.pointX - shift;
+        const fits = (x: number, size: number) => x >= size/2 + 5 && x <= width - size/2 - 5;
+        if (fits(x, w) && fits(firstX, first.width) && Math.abs(shift) <= Math.min(w, first.width)/2 - 4
+          && pointY >= 38 && pointY <= height - 38) {
+          first.x = firstX;
+          pins.push({ city, x, y: pointY - 13, width: w, pointX, pointY });
+          continue;
+        }
+      }
+    }
     for (const offset of [13, -13]) {
-      const x = clamp(pointX, w/2 + 5, width - w/2 - 5);
       const y = pointY + offset;
-      if (y < 25 || y > height - 25 || Math.abs(x - pointX) > w/2 - 4) continue;
-      if (pins.some(pin => Math.abs(pin.x-x) < (w+pin.width)/2 + 4 && Math.abs(pin.y-y) < 45)) continue;
-      pins.push({ city, x, y, width: w, pointX, pointY });
-      break;
+      if (y < 25 || y > height - 25) continue;
+      for (const shift of [0, 12, -12]) {
+        const x = clamp(pointX + shift, w/2 + 5, width - w/2 - 5);
+        if (Math.abs(x - pointX) > w/2 - 4) continue;
+        if (pins.some(pin => Math.abs(pin.x-x) < (w+pin.width)/2 + 2 && Math.abs(pin.y-y) < 45)) continue;
+        pins.push({ city, x, y, width: w, pointX, pointY });
+        continue nextCity;
+      }
     }
   }
   return pins;

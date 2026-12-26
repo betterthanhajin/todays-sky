@@ -1,6 +1,7 @@
 "use client";
 
-import { useMemo, useRef, useState, type PointerEvent } from "react";
+import { useEffect, useMemo, useRef, useState, type PointerEvent } from "react";
+import "./globe.css";
 import SkyShader from "@/components/SkyShader";
 import PlaceSearch from "@/components/PlaceSearch";
 import type { SkyPlace } from "@/lib/sky-places";
@@ -25,6 +26,7 @@ const icons = {
       <circle cx="14.7" cy="10.5" r="1.5" /><circle cx="19.7" cy="4.5" r="1" /><circle cx="18" cy="19" r="1.4" />
     </g>
   </>,
+  earth: <><circle cx="12" cy="12" r="9"/><ellipse cx="12" cy="12" rx="4.25" ry="9"/><path d="M3 12h18M5.5 6.2q6.5 2.8 13 0M5.5 17.8q6.5-2.8 13 0"/></>,
   pin: <><path d="M20 10c0 5.5-8 12-8 12S4 15.5 4 10a8 8 0 1 1 16 0Z"/><circle cx="12" cy="10" r="2.8"/></>,
   sunrise: <path d="M2 18h20M5 21h14M6 18a6 6 0 0 1 12 0M12 8V2m-3 3 3-3 3 3M3 10l1.8 1.8M21 10l-1.8 1.8"/>,
   sunset: <path d="M2 18h20M5 21h14M6 18a6 6 0 0 1 12 0M12 2v6M9 5l3 3 3-3M3 10l1.8 1.8M21 10l-1.8 1.8"/>,
@@ -67,8 +69,13 @@ function Timeline({ minute, rise, set, change, label, polar }: {
 
 export default function Home() {
   const { name, place, clock, zone, deviceZone, data, times, local, state,
-    locating, notice, locate, selectPlace, isDefault, isDevice, retry } = useSky();
+    locating, notice, locate, cancelLocate, selectPlace, isDefault, isDevice, retry } = useSky();
   const [searchSession, setSearchSession] = useState(0);
+  const [globeOpen, setGlobeOpen] = useState(false);
+  const [Globe, setGlobe] = useState<typeof import("@/components/Globe").default | null>(null);
+  const [loadFailed, setLoadFailed] = useState(false);
+  const launch = useRef<HTMLButtonElement>(null);
+  const back = useRef<HTMLButtonElement>(null);
   const [guides, setGuides] = useState(false);
   const [selection, select] = useState<Selection>(null);
   const [touched, setTouched] = useState(false);
@@ -103,6 +110,20 @@ export default function Home() {
       const backwards = gesture.current ? value < gesture.current.start : value === minute - 1;
       select(resolve(value, backwards).minute);
     } else select(value);
+  }
+
+  useEffect(() => {
+    if (globeOpen) back.current?.focus({ preventScroll: true });
+    else if (dialog.current?.open) launch.current?.focus();
+  }, [globeOpen]);
+
+  function explore() {
+    if (locating) cancelLocate();
+    setGlobeOpen(true);
+    setLoadFailed(false);
+    if (!Globe) import("@/components/Globe")
+      .then(module => setGlobe(() => module.default))
+      .catch(() => setLoadFailed(true));
   }
 
   function visit(target?: SkyPlace) {
@@ -141,7 +162,7 @@ export default function Home() {
 
   return (
     <main className="sky" data-state={state} data-live={live}>
-      <SkyShader frame={moment.frame} viewpoint={viewpoint} observer={observer} guides={guides} />
+      <SkyShader paused={globeOpen} frame={moment.frame} viewpoint={viewpoint} observer={observer} guides={guides} />
       <div className="veil" aria-hidden="true" />
       <div className="swipe" aria-hidden="true" onPointerDown={start} onPointerMove={move}
         onPointerUp={end} onPointerCancel={end} onLostPointerCapture={end} onPointerLeave={end} />
@@ -187,16 +208,41 @@ export default function Home() {
         <Timeline polar={polar} minute={minute} rise={times.sunrise} set={times.sunset} change={choose} label={moment.label} />
       </section>
 
-      <dialog ref={dialog} aria-labelledby="place-title" onClose={() => setSearchSession(n => n + 1)} onClick={event => {
-        if (event.target === event.currentTarget) dialog.current?.close();
-      }}>
-        <div className="sheet">
+      <dialog ref={dialog} className={globeOpen ? "is-globe" : undefined}
+        aria-labelledby={globeOpen ? "globe-title" : "place-title"} onClose={() => {
+          setGlobeOpen(false);
+          setSearchSession(n => n + 1);
+        }} onClick={event => {
+          if (!globeOpen && event.target === event.currentTarget) dialog.current?.close();
+        }}>
+        {globeOpen && <div className="globe">
+          <div className="globe-head">
+            <button ref={back} aria-label="위치 검색으로 돌아가기" onClick={() => setGlobeOpen(false)}>
+              <Icon name="left" />검색
+            </button>
+            <h2 id="globe-title">지구본</h2>
+            <button className="close" aria-label="닫기" onClick={() => dialog.current?.close()}><Icon name="close" /></button>
+          </div>
+          {Globe ? <Globe current={place} clock={clock} zone={deviceZone ? undefined : zone} onPick={city => {
+            if (city) visit(city);
+            else {
+              choose(null);
+              dialog.current?.close();
+            }
+          }} /> : <div className="globe-loading" role="status">
+            {loadFailed ? <>지구본을 열지 못했어요. <button onClick={explore}>다시 시도</button></> : "지구본을 준비하고 있어요."}
+          </div>}
+        </div>}
+        <div className="sheet" hidden={globeOpen}>
           <div className="sheet-head">
             <h2 id="place-title">어디의 하늘을 볼까요?</h2>
             <button className="close" aria-label="닫기" onClick={() => dialog.current?.close()}><Icon name="close" /></button>
           </div>
           <PlaceSearch key={searchSession} selected={place.id} onPick={visit}>
             {place.area && <p className="selected-place">{name} · {place.area}</p>}
+            <button ref={launch} className="globe-launch" onClick={explore}>
+              <Icon name="earth" />지구본으로 찾기<Icon name="right" />
+            </button>
             <button className="choice" aria-pressed={isDefault} onClick={() => visit()}>
               <Icon name="pin" />안산 <small>기본 위치</small></button>
             <button className="choice" aria-pressed={isDevice} disabled={locating}
@@ -217,6 +263,7 @@ export default function Home() {
             <a href="https://open-meteo.com/" target="_blank" rel="noopener noreferrer">Open-Meteo</a>
             <a href="https://sunrisesunset.io/api/" target="_blank" rel="noopener noreferrer">SunriseSunset.io</a>
             <a href="/moon/credits.txt" target="_blank" rel="noopener noreferrer" aria-label="달 표면 자료 출처, NASA LRO">NASA LRO</a>
+            <a href="/earth/credits.txt" target="_blank" rel="noopener noreferrer" aria-label="지구 표면과 구름, 도시 불빛 자료 출처, NASA">NASA Earth</a>
             <a href="/stars/credits.txt" target="_blank" rel="noopener noreferrer" aria-label="별과 별자리 자료 출처">별자리 자료</a>
             <a href="/places/credits.txt" target="_blank" rel="noopener noreferrer" aria-label="지명 자료 출처, GeoNames">GeoNames</a>
           </footer>
