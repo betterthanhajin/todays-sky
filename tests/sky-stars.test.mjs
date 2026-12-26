@@ -8,14 +8,38 @@ const evening = { lat: 37.32, lng: 126.83, instant: Date.parse('2026-12-26T13:15
 const catalog = async () => JSON.parse(await readFile(new URL('../lib/sky-catalogue.json', import.meta.url), 'utf8'));
 
 test('manual time follows the local date and corrects for offset changes', () => {
-  const at = (date, zone, minute) =>
-    new Date(time.instantAtMinute(new Date(date), zone, minute)).toISOString().slice(0,16);
+  const at = (date, zone, minute) => {
+    const local = time.clockAt(new Date(date), zone);
+    const selection = time.timelineForDate(local.date, zone)(minute);
+    return new Date(selection.instant).toISOString().slice(0,16);
+  };
   assert.equal(at('2026-12-26T15:02:47Z','Asia/Seoul',1335),'2026-12-27T13:15');
   assert.equal(at('2026-12-26T04:00Z','Asia/Kathmandu',0),'2026-12-25T18:15');
   assert.equal(at('2026-03-08T19:00Z','America/New_York',60),'2026-03-08T06:00');
   assert.equal(at('2026-11-01T04:30Z','America/New_York',1200),'2026-11-02T01:00');
-  assert.equal(at('2026-11-01T06:30Z','America/New_York',90),'2026-11-01T06:30');
-  assert.equal(at('2026-03-08T19:00Z','America/New_York',150),'2026-03-08T07:30');
+  assert.equal(at('2026-11-01T05:59Z','America/New_York',90),'2026-11-01T05:30');
+  assert.equal(at('2026-11-01T06:30Z','America/New_York',90),'2026-11-01T05:30');
+  assert.equal(at('2026-03-08T19:00Z','America/New_York',150),'2026-03-08T07:00');
+});
+
+test('scrubbing forward cannot reverse stars across a gap or a repeated interval', () => {
+  for (const [date,zone] of [['2026-03-08','America/New_York'],['2026-11-01','America/New_York'],
+    ['2026-10-04','Australia/Lord_Howe'],['2026-12-26','Asia/Seoul']]) {
+    const resolve = time.timelineForDate(date, zone);
+    let previous = -Infinity;
+    for (let minute=0; minute<1440; minute++) {
+      const selection = resolve(minute);
+      assert.ok(selection.instant >= previous);
+      assert.ok(selection.minute >= minute);
+      previous = selection.instant;
+    }
+  }
+  const resolve = time.timelineForDate('2026-03-08','America/New_York');
+  assert.equal(resolve(179).minute,180);
+  assert.equal(resolve(179,true).minute,119);
+  const halfHour = time.timelineForDate('2026-10-04','Australia/Lord_Howe');
+  assert.equal(halfHour(125).minute,150);
+  assert.equal(halfHour(125,true).minute,119);
 });
 
 test('all constellation paths refer to real and credited star entries', async () => {

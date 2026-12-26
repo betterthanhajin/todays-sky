@@ -13,6 +13,8 @@ const fallbackZone = "Asia/Seoul";
 export function useSky() {
   const [place, setPlace] = useState(ansan);
   const [reading, setReading] = useState<Reading | null>(null);
+  // Keep only the last successful custom zone in memory for offline retries.
+  const [lastZone, setLastZone] = useState<{ place: Place; zone: string } | null>(null);
   const [clock, setClock] = useState<Date | null>(null);
   const [locating, setLocating] = useState(false);
   const [notice, setNotice] = useState("");
@@ -21,7 +23,9 @@ export function useSky() {
 
   const samePlace = reading?.place === place;
   const data = samePlace ? reading?.data ?? null : null;
-  const zone = data?.zone ?? (place === ansan ? fallbackZone : Intl.DateTimeFormat().resolvedOptions().timeZone);
+  const cached = lastZone?.place.lat === place.lat && lastZone.place.lng === place.lng ? lastZone.zone : null;
+  const knownZone = data?.zone ?? (place === ansan ? fallbackZone : cached);
+  const zone = knownZone ?? Intl.DateTimeFormat().resolvedOptions().timeZone;
   const local = useMemo(() => {
     if (!clock) return { date: "", minute: 720 };
     return clockAt(clock, zone);
@@ -71,6 +75,7 @@ export function useSky() {
         }
         const today = clockAt(new Date(), value.zone).date;
         if (!active) return;
+        if (place !== ansan) setLastZone({ place, zone: value.zone });
         setReading({ place, data: value, stale: today !== value.date });
       } catch {
         if (active) {
@@ -142,7 +147,7 @@ export function useSky() {
   }, [data]);
 
   return {
-    name: place.name, place, clock, zone, data, times, local, locating, notice, locate, reset,
+    name: place.name, place, clock, zone, deviceZone: !knownZone, data, times, local, locating, notice, locate, reset,
     retry: () => setVersion(value => value + 1),
     state: !samePlace ? "pending" : !data ? "example" :
       reading?.stale || data.date !== calendarDay ? "stale" : "ready",

@@ -5,7 +5,7 @@ import SkyShader from "@/components/SkyShader";
 import { cameraTarget, type ViewOffset } from "@/lib/sky-depth";
 import { useSky } from "@/components/useSky";
 import { starVisibility } from "@/lib/sky-stars";
-import { DAY, dragTime, instantAtMinute, skyMoment, timeLabel } from "@/lib/sky-time";
+import { DAY, dragTime, skyMoment, timeLabel, timelineForDate } from "@/lib/sky-time";
 
 const dates = new Intl.DateTimeFormat("ko-KR", {
   timeZone: "UTC", month: "long", day: "numeric", weekday: "long",
@@ -61,31 +61,40 @@ function Timeline({ minute, rise, set, change, label }: {
 }
 
 export default function Home() {
-  const { name, place, clock, zone, data, times, local, state, locating, notice, locate, reset, retry } = useSky();
+  const { name, place, clock, zone, deviceZone, data, times, local, state, locating, notice, locate, reset, retry } = useSky();
   const [guides, setGuides] = useState(false);
   const [selection, select] = useState<Selection>(null);
   const [touched, setTouched] = useState(false);
   const gesture = useRef<Gesture | null>(null);
   const viewpoint = useRef<ViewOffset>([0, 0]);
   const dialog = useRef<HTMLDialogElement>(null);
-  const preview = typeof selection === "string" ? times[selection] : selection;
+  const resolve = useMemo(() => local.date ? timelineForDate(local.date, zone) : null, [local.date, zone]);
+  const requested = typeof selection === "string" ? times[selection] : selection;
+  const selected = requested !== null && resolve ? resolve(requested) : null;
+  const preview = selected?.minute ?? requested;
   const minute = preview ?? local.minute;
   const live = preview === null;
-  const observer = useMemo(() => clock ? {
-    lat: place.lat, lng: place.lng, instant: instantAtMinute(clock, zone, minute),
-  } : null, [clock, zone, minute, place]);
+  const instant = selected?.instant ?? (clock ? Math.floor(clock.getTime() / 60000) * 60000 : null);
+  const observer = useMemo(() => instant === null ? null : {
+    lat: place.lat, lng: place.lng, instant,
+  }, [instant, place]);
   const moment = useMemo(() => skyMoment(minute, preview, times.sunrise, times.sunset,
     data, times.moonrise, times.moonset, data?.phaseValue), [minute, preview, times, data]);
   const daylightHint = guides && starVisibility(moment.frame.day) < .16;
   const date = local.date ? dates.format(new Date(local.date + "T12:00:00Z")) : "";
   const loading = state === "pending";
-  const status = loading ? "하늘을 불러오는 중" : state === "example" ? "예시 하늘"
+  const example = deviceZone ? "기기 시간 · 예시" : "예시 하늘";
+  const status = loading ? "하늘을 불러오는 중" : state === "example" ? example
     : state === "stale" ? "이전 날씨" : !live ? "미리보기" : "";
   const weather = !live && !data?.hours.length ? "" : moment.weather;
 
   function choose(value: Selection) {
     setTouched(true);
-    select(value);
+    // Allow a single keyboard step back over a daylight-saving gap.
+    if (typeof value === "number" && resolve) {
+      const backwards = gesture.current ? value < gesture.current.start : value === minute - 1;
+      select(resolve(value, backwards).minute);
+    } else select(value);
   }
 
   function lean(event: PointerEvent<HTMLDivElement>) {
@@ -181,6 +190,7 @@ export default function Home() {
           <p>현재 위치를 선택하면 위도와 경도를 소수 둘째 자리로 반올림해 날씨와 해 뜨는 시간을 조회해요.</p>
           <p>하늘은 일출·일몰 시각과 구름의 양에 맞춰 그려요. 시간을 옮기면 해당 시간대의 예보를 사용해요.</p>
           <p>별자리는 선택한 장소와 시간에 남동쪽을 바라본 모습이에요. 달의 위치와 크기는 실제와 다를 수 있어요.</p>
+          {state === "example" && deviceZone && <p>현지 시간대를 확인하지 못해 기기 시각으로 별자리를 표시해요.</p>}
           {(state === "example" || state === "stale") && <div className="retry">
             <span>{data ? "최근에 받은 날씨를 표시하고 있어요." : "날씨를 불러오지 못해 예시 하늘을 보여 드려요."}</span>
             <button onClick={retry}>다시 시도</button>
