@@ -1,0 +1,16 @@
+Moon surface textures
+NASA Scientific Visualization Studio, CGI Moon Kit, visualization 4720
+https://science.nasa.gov/svs/cgi-moon-kit/
+
+Visualizer Ernie Wright (USRA). Scientist Noah Petro (NASA/GSFC).
+Lunar Reconnaissance Orbiter (LRO) data.
+
+lroc_color_poles_1k.jpg
+2019 color map, LROC Wide Angle Camera mosaic, Arizona State University, and LOLA polar data.
+https://assets.science.nasa.gov/content/dam/science/cds/svs/a000000/a004700/a004720/lroc_color_poles_1k.jpg
+
+ldem_3_8bit.jpg
+Elevation map, Lunar Orbiter Laser Altimeter (LOLA).
+https://assets.science.nasa.gov/content/dam/science/cds/svs/a000000/a004700/a004720/ldem_3_8bit.jpg
+
+The original map files are distributed unchanged. Lighting, exaggerated surface relief, apparent size and sky positioning in the app are illustrative.
