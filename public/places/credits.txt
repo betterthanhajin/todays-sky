@@ -7,13 +7,16 @@ https://download.geonames.org/export/dump/
 Data supplied under Creative Commons Attribution 4.0 International.
 https://creativecommons.org/licenses/by/4.0/
 
-The server index combines cities15000.zip, KR.zip and admin1CodesASCII.txt.
+The server index combines cities15000.zip, KR.zip, admin1CodesASCII.txt
+and admin2Codes.txt.
 It includes cities and capitals worldwide and first-, second- and third-level
 administrative divisions in South Korea. We rounded coordinates, combined
-metropolitan entries, added Korean spellings and aliases, and sorted results.
+metropolitan entries, added Korean names and aliases, distinguished towns
+with matching names using their county or coordinates, and sorted results.
 Names and boundaries may change. Each location represents a single point.
 
 Source files used for this build (SHA-256)
 1fc54d0179faf83f29f344ff4ec863e2285c899ea65e7ff4525a84faaeccd070  cities15000.zip
 c3b0b36fd55b790d31fa13296a82ea2af8863d8811960e0c41f7d7280275eef8  KR.zip
 f8f097f17c62ce2d751a235be3cae5ca5d099c5794d8eab3afb0385f08f05813  admin1CodesASCII.txt
+0540a6919d03dab1578f5ae0678a6187667076eb7d9d1044b8ca45e074db1810  admin2Codes.txt

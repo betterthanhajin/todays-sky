@@ -74,3 +74,31 @@ test('search handles empty, malformed, excessively long and incomplete input', a
   assert.equal(queryText('  New    York '),'New York');
   assert.ok((await findPlaces('도쿄'.normalize('NFD'))).length);
 });
+
+test('multiword city, region and country qualifiers stay together', async () => {
+  for (const [query, city] of [
+    ['New York, USA', '뉴욕'], ['New York City, United States', '뉴욕'],
+    ['U.S.', '워싱턴 D.C.'], ['Los Angeles USA', '로스앤젤레스'], ['USA San Francisco', '샌프란시스코'],
+    ['San Francisco California', '샌프란시스코'], ['Sydney New South Wales', '시드니'],
+    ['Sydney, New South Wales, Australia', '시드니'], ['South Korea, Seoul', '서울'],
+    ['서울강남구', '강남구'], ['안산시상록구', '상록구'], ['경기도광주', '광주시'],
+  ]) assert.equal((await first(query))?.name, city, query);
+  assert.deepEqual(await findPlaces('Paris, Japan'), []);
+});
+
+test('common destinations use current names and distinguish matches in the same region', async () => {
+  assert.equal((await first('이스탄불')).name, '이스탄불');
+  assert.equal((await first('인도네시아 발리')).name, '덴파사르');
+  assert.equal((await first('발리')).zone, 'Asia/Makassar');
+  assert.match((await first('남아프리카 공화국')).area, /남아공|남아프리카/);
+  assert.equal((await first('울릉도')).name, '울릉군');
+  assert.equal((await first('세종 전동면')).name, '전동면');
+  for (const name of ['리옹', '브렌트우드', 'Hayes', 'Hanjishart']) {
+    const places = await findPlaces(name);
+    assert.ok(places.length > 0);
+    assert.equal(new Set(places.map(p => p.name + p.area)).size, places.length, name);
+  }
+  const brentwood = await findPlaces('Brentwood California');
+  assert.ok(brentwood.some(p => p.area.includes('Contra Costa')));
+  assert.ok(brentwood.some(p => p.area.includes('Los Angeles')));
+});

@@ -1,10 +1,11 @@
 """Build a server-only Gazetteer with Python 3, without extra dependencies.
 
-Download cities15000.zip, KR.zip and admin1CodesASCII.txt from the GeoNames
+Download cities15000.zip, KR.zip, admin1CodesASCII.txt and admin2Codes.txt from the GeoNames
 dump into one directory, then run python3 scripts/build-places.py DIRECTORY.
 The checked-in index is used at runtime. A normal build needs no download.
 """
 
+from collections import Counter
 import gzip
 import io
 from pathlib import Path
@@ -38,13 +39,21 @@ preferred = {
     "5128581": "뉴욕", "4140963": "워싱턴 D.C.", "5368361": "로스앤젤레스",
     "1850147": "도쿄", "1816670": "베이징", "1796236": "상하이", "1566083": "호찌민",
     "1277333": "벵갈루루", "1880252": "싱가포르", "1668341": "타이베이",
+    "745044": "이스탄불", "3176959": "피렌체", "703448": "키이우", "5506956": "라스베이거스",
+    "5133273": "퀸스", "6940394": "사이타마", "1622846": "우붓", "1639002": "쿠타",
 }
+# Avoid aliases belonging to a different municipality in the same region.
+corrections = {"2983489": "Riom", "6796453": "산척면", "6889522": "엄사면", "12909063": "전동면"}
 aliases = {
+    "1833753": ["울릉도", "Ulleungdo"], "1645528": ["발리", "Bali"],
     "5128581": ["NYC", "New York"], "5368361": ["LA"], "5391959": ["SF"],
     "2643743": ["런던시"], "5856195": ["하와이"], "1856035": ["오키나와"],
 }
 regions = {
     "US.NY": "뉴욕주", "US.CA": "캘리포니아", "US.HI": "하와이", "US.DC": "컬럼비아 특별구",
+    "US.IL": "일리노이", "US.TX": "텍사스", "US.PA": "펜실베이니아", "US.FL": "플로리다",
+    "US.WA": "워싱턴주", "US.NV": "네바다", "US.AK": "알래스카", "GB.SCT": "스코틀랜드",
+    "ID.02": "발리", "JP.47": "오키나와현", "JP.19": "가나가와현", "JP.34": "사이타마현",
     "GB.ENG": "잉글랜드", "FR.11": "일드프랑스", "JP.40": "도쿄도", "JP.32": "오사카부",
     "JP.12": "홋카이도", "JP.22": "교토부", "CA.08": "온타리오", "AU.02": "뉴사우스웨일스",
 }
@@ -58,13 +67,21 @@ def records(filename):
 
 
 def korean(row):
+    if row[0] in corrections:
+        return [corrections[row[0]]]
     return [s for s in row[3].split(",") if re.fullmatch(r"[가-힣][가-힣0-9 .·-]*", s)]
 
 
-admin = {}
-for line in (source / "admin1CodesASCII.txt").read_text(encoding="utf-8").splitlines():
-    key, name, *_ = line.split("\t")
-    admin[key] = name
+def admin_names(filename):
+    labels = {}
+    for line in (source / filename).read_text(encoding="utf-8").splitlines():
+        key, name, *_ = line.split("\t")
+        labels[key] = name
+    return labels
+
+
+admin = admin_names("admin1CodesASCII.txt")
+counties = admin_names("admin2Codes.txt")
 
 places = []
 
@@ -86,11 +103,12 @@ def keys(values):
 def add(row, name, region, terms, priority, region_aliases=()):
     lng, lat = round(float(row[5]), 2), round(float(row[4]), 2)
     assert -90 <= lat <= 90 and -180 <= lng <= 180 and row[17]
-    labels = keys([name, row[1], row[2], *terms])
+    labels = keys([name, row[1], row[2], *terms, *aliases.get(row[0], [])])
     areas = keys([region, *region.split(), *region_aliases])
     fields = [row[0], name, row[8], region, str(lat), str(lng), row[17], labels, areas]
     assert all("\t" not in f and "\n" not in f for f in fields)
-    places.append((priority, "\t".join(fields)))
+    county = counties.get(".".join([row[8], row[10], row[11]]), "") if row[8] != "KR" else ""
+    places.append((priority, fields, county))
 
 
 # Administrative areas include districts that are absent from the cities file.
@@ -145,15 +163,32 @@ for r in records("cities15000"):
     name = preferred.get(r[0], names[0] if names else r[1])
     if r[8] in ("CN", "JP"):
         name = re.sub(" 시$", "", name)
-    terms = names + local + aliases.get(r[0], [])
+    terms = names + local
     priority = int(r[14]) + (35_000_000 if r[7] == "PPLC" else 0)
     add(r, name, regions.get(key, region), terms, priority, [region])
 
 # Keep ranking stable for equal scores. No runtime request for population data.
-places.sort(key=lambda item: (-item[0], item[1]))
-data = "\n".join(line for _, line in places).encode("utf-8")
+places.sort(key=lambda item: (-item[0], item[1][0]))
+# Omit duplicate records representing the same labelled point. For namesakes
+# show a county first, then coordinates only if labels would still collide.
+unique = {}
+for _, fields, county in places:
+    unique.setdefault(tuple(fields[1:7]), (fields, county))
+rows = list(unique.values())
+counts = Counter(tuple(f[1:4]) for f, _ in rows)
+for fields, county in rows:
+    if county and counts[tuple(fields[1:4])] > 1 and county != fields[3]:
+        fields[3] = " · ".join(filter(None, [county, fields[3]]))
+        fields[8] += keys([county])[1:]
+counts = Counter(tuple(f[1:4]) for f, _ in rows)
+for fields, _ in rows:
+    if counts[tuple(fields[1:4])] > 1:
+        point = f"{fields[4]}°, {fields[5]}°"
+        fields[3] = " · ".join(filter(None, [fields[3], point]))
+assert len({tuple(f[1:4]) for f, _ in rows}) == len(rows)
+data = "\n".join("\t".join(fields) for fields, _ in rows).encode("utf-8")
 target = root / "lib" / "sky-places.tsv.gz"
 with target.open("wb") as file:
     with gzip.GzipFile(filename="", mode="wb", fileobj=file, mtime=0) as packed:
         packed.write(data)
-print(len(places), "locations,", len(data), "bytes before compression,", target.stat().st_size, "stored")
+print(len(rows), "locations,", len(data), "bytes before compression,", target.stat().st_size, "stored")
