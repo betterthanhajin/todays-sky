@@ -5,7 +5,7 @@ import "./globe.css";
 import "./calendar.css";
 import "./share.css";
 import Icon from "@/components/SkyIcon";
-import SkyEntrance from "@/components/SkyEntrance";
+import SkyEntrance, { clearSkyLink } from "@/components/SkyEntrance";
 import ShareSky from "@/components/ShareSky";
 import type { SharedSky } from "@/lib/sky-link";
 import SkyCalendar from "@/components/SkyCalendar";
@@ -118,9 +118,7 @@ function SkyView({ initial }: { initial: SharedSky | null }) {
   function leaveSharedSky() {
     if (!received) return;
     setReceived(false);
-    if (window.location.hash.startsWith("#sky=")) {
-      window.history.replaceState(null, "", window.location.pathname);
-    }
+    clearSkyLink();
   }
 
   function pickDay(value: string) {
@@ -282,6 +280,8 @@ function SkyView({ initial }: { initial: SharedSky | null }) {
 
       <dialog ref={dialog} className={globeOpen ? "is-globe" : undefined}
         aria-labelledby={globeOpen ? "globe-title" : "place-title"} onClose={() => {
+          // A dismissed picker must not let a delayed GPS result replace a newer sky.
+          if (locating) cancelLocate();
           setGlobeOpen(false);
           setSearchSession(n => n + 1);
         }} onClick={event => {

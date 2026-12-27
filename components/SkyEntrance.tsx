@@ -6,6 +6,10 @@ type Entry =
   | { kind: "initial" | "loading" | "invalid" | "offline" }
   | { kind: "ready"; sky: SharedSky | null; hash: string };
 
+export function clearSkyLink() {
+  if (location.hash.startsWith("#sky=")) history.replaceState(history.state, "", location.pathname);
+}
+
 export default function SkyEntrance({ children }: {
   children: (sky: SharedSky | null, hash: string) => ReactNode;
 }) {
@@ -13,6 +17,7 @@ export default function SkyEntrance({ children }: {
   const [attempt, retry] = useState(0);
 
   useEffect(() => {
+    const pageState = history.state;
     let current: AbortController | undefined;
 
     async function open() {
@@ -23,6 +28,10 @@ export default function SkyEntrance({ children }: {
         setEntry({ kind: "ready", sky: null, hash: "" });
         return;
       }
+      // The browser may create a fragment entry without any route state.
+      // Preserve the current route so clearing a link later cannot queue an
+      // asynchronous navigation that overwrites the next link in WebKit.
+      if (!history.state && pageState) history.replaceState(pageState, "", location.href);
       const link = readSkyLink(hash);
       if (!link) {
         setEntry({ kind: "invalid" });
@@ -78,7 +87,7 @@ export default function SkyEntrance({ children }: {
     {entry.kind === "offline" && <button type="button" onClick={() => retry(n => n + 1)}>다시 시도</button>}
     {entry.kind !== "initial" && <button type="button" className="link-home"
       onClick={() => {
-        window.history.replaceState(null, "", window.location.pathname);
+        clearSkyLink();
         setEntry({ kind: "ready", sky: null, hash: "" });
       }}>오늘의 하늘 보기</button>}
   </main>;
