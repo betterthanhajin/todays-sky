@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {
   seasonsFor, dayTimeline, monthDays, moveMonth, clearDay, clearMoment,
 } from '../lib/sky-calendar.ts';
-import { clockAt } from '../lib/sky-time.ts';
+import { clockAt, skyMoment } from '../lib/sky-time.ts';
 
 const ansan = { lat: 37.32, lng: 126.83 };
 const tromso = { lat: 69.65, lng: 18.96 };
@@ -80,6 +80,14 @@ test('the moon and illumination follow the selected instant without live cloud, 
   assert.ok(at('2026-07-15', korea, ansan, 720).frame.day > .95);
 });
 
+test('only a clear simulation opts out of the decorative cloud layer', () => {
+  const current = skyMoment(720, null, 360, 1080, {cloud:0, weatherCode:0, hours:[]});
+  assert.ok(!current.frame.cloudless);
+  for (const minute of [720, 1320]) {
+    assert.equal(at('2026-07-15', korea, ansan, minute).frame.cloudless, true);
+  }
+});
+
 test('the local solar day respects +14 and a fractional time zone', () => {
   const east = clearDay('2026-04-01', 'Pacific/Kiritimati', {lat:1.87, lng:-157.4});
   assert.ok(Math.abs(east.sunrise - 389) < 3);
@@ -109,6 +117,8 @@ test('midnight transition days can have one event or sunset before sunrise', () 
     const noon = at(date, 'Europe/Oslo', tromso, 720);
     assert.ok(noon.frame.day > .9);
     assert.ok(noon.frame.sunY > .252);
-    assert.ok(Object.values(noon.frame).every(Number.isFinite));
+    const { cloudless, ...values } = noon.frame;
+    assert.equal(cloudless, true);
+    assert.ok(Object.values(values).every(Number.isFinite));
   }
 });

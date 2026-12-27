@@ -26,8 +26,7 @@ function Timeline({ minute, rise, set, change, label, polar }: {
   const pct = (n: number) => (100 * n / (DAY - 1)) + "%";
   const band = polar === "night" ? ["#667fa8", "#9997bd", "#667fa8"]
     : polar === "day" ? ["#ffdf9e", "#fff1c0", "#ffdf9e"]
-    : rise === null && set === null ? ["#7287b6", "#667fa8"]
-    : rise === null ? ["#fff1c0", "#fe9574 " + pct(set!), "#667fa8"]
+    : rise === null ? (set === null ? ["#7287b6", "#667fa8"] : ["#fff1c0", "#fe9574 " + pct(set), "#667fa8"])
     : set === null ? ["#7287b6", "#ffa483 " + pct(rise), "#fff1c0"]
     : set < rise ? ["#fe9574", "#fe9574 " + pct(set), "#9589b0 " + pct((set + rise) / 2),
       "#ffa483 " + pct(rise), "#fff1c0", "#ffdf9e"]
@@ -96,18 +95,21 @@ export default function Home() {
     : skyMoment(minute, preview, times.sunrise, times.sunset, data,
       times.moonrise, times.moonset, data?.phaseValue), [minute, preview, times, data, sky, observer]);
   const daylightHint = guides && starVisibility(moment.frame.day) < .16;
-  const loading = !sky && state === "pending";
+  const unconfirmedZone = pinned !== null && deviceZone;
+  const loading = (!sky || unconfirmedZone) && state === "pending";
   const example = deviceZone ? "기기 시간 · 예시" : "예시 하늘";
-  const status = invalidDate ? "이 지역에 없는 날짜예요" : sky ? "맑은 하늘 미리보기"
+  const status = unconfirmedZone ? (loading ? "시간대 확인 중 · 기기 시각" : "기기 시각 · 예시 하늘")
+    : invalidDate ? "이 지역에 없는 날짜예요" : sky ? "맑은 하늘 미리보기"
     : loading ? "하늘을 불러오는 중" : state === "example" ? example
     : state === "stale" ? "이전 날씨" : !live ? "미리보기" : "";
   const weather = !live && !data?.hours.length ? "" : moment.weather;
 
   function pickDay(value: string) {
-    const next = dayTimeline(value, zone);
-    if (!next) return false;
+    if (!dayTimeline(value, zone)) return false;
     setPinned(value);
-    select(next(preview ?? firstNight).minute);
+    // Only the displayed minute skips a DST gap. Keep the requested wall
+    // time so it returns on the next date where it exists.
+    select(requested ?? firstNight);
     setTouched(true);
     return true;
   }
@@ -216,7 +218,8 @@ export default function Home() {
       </header>
 
       <section className="reading" aria-label="선택한 시간의 하늘">
-        {date && <SkyCalendar date={date} today={local.date} place={name} minute={preview ?? firstNight}
+        {date && <SkyCalendar date={date} today={local.date} place={deviceZone ? "기기 시각" : name}
+          minute={requested ?? firstNight}
           south={place.lat < 0} onPick={pickDay} onNow={() => choose(null)} />}
         <time dateTime={date ? date + "T" + timeLabel(minute) : undefined}>
           {date || !live ? timeLabel(minute) : "--:--"}
@@ -234,16 +237,18 @@ export default function Home() {
           : !touched && <p className="hint"><Icon name="left" />하늘을 좌우로 밀어 보세요<Icon name="right" /></p>}
         {date && <SeasonShortcuts date={date} south={place.lat < 0} onPick={pickDay} />}
         <div className="shortcuts">
-          <button className="event" disabled={sunrise === null} aria-pressed={minute === sunrise && !live}
+          <button className="event" disabled={unconfirmedZone || sunrise === null}
+            aria-pressed={!unconfirmedZone && minute === sunrise && !live}
             onClick={() => choose("sunrise")}>
-            <Icon name="sunrise" />일출 <b>{sunrise === null ? "없음" : loading ? "--:--" : timeLabel(sunrise)}</b>
+            <Icon name="sunrise" />일출 <b>{unconfirmedZone || loading ? "--:--" : sunrise === null ? "없음" : timeLabel(sunrise)}</b>
           </button>
           <button className="now" aria-pressed={live} aria-label="지금으로 돌아가기" onClick={() => choose(null)}>
             {live ? <i /> : <Icon name="clock" />}지금
           </button>
-          <button className="event" disabled={sunset === null} aria-pressed={minute === sunset && !live}
+          <button className="event" disabled={unconfirmedZone || sunset === null}
+            aria-pressed={!unconfirmedZone && minute === sunset && !live}
             onClick={() => choose("sunset")}>
-            <Icon name="sunset" />일몰 <b>{sunset === null ? "없음" : loading ? "--:--" : timeLabel(sunset)}</b>
+            <Icon name="sunset" />일몰 <b>{unconfirmedZone || loading ? "--:--" : sunset === null ? "없음" : timeLabel(sunset)}</b>
           </button>
         </div>
         <Timeline polar={polar} minute={minute} rise={sunrise} set={sunset} change={choose} label={moment.label} />

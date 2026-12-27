@@ -11,6 +11,7 @@ export interface SkyFrame {
   moonY: number;
   day: number;
   cover: number;
+  cloudless?: boolean;
   phase: number;
   drift: number;
   mist: number;
@@ -152,8 +153,15 @@ export function skyRenderer(gl: WebGLRenderingContext) {
         cw = width;
         ch = height;
       }
-      prepare(cloud, cw, ch);
-      gl.drawArrays(gl.TRIANGLES, 0, 3);
+      // Live skies retain a little cirrus even at zero cover. For other
+      // dates, clear the previous frame instead of running the cloud pass.
+      if (frame.cloudless) {
+        gl.clearColor(0, 0, 0, 0);
+        gl.clear(gl.COLOR_BUFFER_BIT);
+      } else {
+        prepare(cloud, cw, ch);
+        gl.drawArrays(gl.TRIANGLES, 0, 3);
+      }
 
       gl.bindFramebuffer(gl.FRAMEBUFFER, null);
       prepare(sky, w, h);

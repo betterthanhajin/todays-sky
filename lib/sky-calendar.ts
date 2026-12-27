@@ -81,5 +81,5 @@ export function clearMoment({ sunrise, sunset, polar }: ClearDay, observer: Obse
     moment.label = minute === sunrise ? "일출" : minute === sunset ? "일몰"
       : altitude < -8 ? "밤" : altitude < 0 ? (azimuth < 180 ? "여명" : "저녁노을") : "낮";
   }
-  return moment;
+  return { ...moment, frame: { ...frame, cloudless: true } };
 }
