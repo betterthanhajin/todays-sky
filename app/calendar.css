@@ -1,0 +1,222 @@
+.reading { top: calc(var(--top) + 44px + clamp(18px, 6.65svh, 98px)); }
+.calendar-open {
+  display: inline-flex; align-items: center; justify-content: center; position: relative; min-height: 44px;
+  padding: 0 12px; gap: 8px; color: #f6faff; pointer-events: auto; font-weight: 500;
+  font-size: clamp(14px, 1.35vw, 17px); white-space: nowrap; border-radius: 30px; cursor: pointer;
+  background: #192c4a70; border: 1px solid #ffffff3d; backdrop-filter: blur(12px);
+}
+.calendar-open svg { width: 16px; height: 16px; }
+.calendar-open svg:last-of-type { width: 14px; height: 14px; }
+.month-row select {
+  position: absolute; display: block; top: 0; left: 0; width: 100%; height: 100%; opacity: 0; padding: 0;
+  border: 0; margin: 0; min-width: 0; cursor: pointer; font: inherit; font-size: 16px;
+  touch-action: manipulation; z-index: 1;
+}
+.date-warning { display: block; max-width: 260px; font-size: 13px; color: #ffe3a3; padding: 8px 0; }
+.reading time { margin-top: 8px; }
+.conditions .status { background: #1a2c4e61; backdrop-filter: blur(9px); color: #edf5ff; font-weight: 450; }
+
+.seasons {
+  pointer-events: auto; width: 100%; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr));
+  align-items: stretch; gap: clamp(6px, 2vw, 11px);
+}
+.controls .seasons { max-width: 451px; margin: 0 auto clamp(10px, 1.8svh, 20px); }
+.seasons button {
+  height: clamp(58px, 8.1svh, 75px); padding: 0 0 0 clamp(10px, 2.8vw, 14px); isolation: isolate;
+  border-radius: clamp(13px, 3.8vw, 17px); box-shadow: 0 5px 15px #02092226; overflow: hidden; display: flex;
+  align-items: flex-start; justify-content: center; flex-direction: column; position: relative; gap: 3px;
+  background: #223654; text-shadow: 0 1px 5px #050923ac; white-space: nowrap;
+}
+.seasons button::after {
+  content: ""; position: absolute; inset: 0; border-radius: inherit; box-shadow: inset 0 0 0 1px #e6f1ff4a;
+  pointer-events: none;
+}
+.seasons button[aria-pressed="true"]::after { box-shadow: inset 0 0 0 2px #f6faff; }
+.seasons button .vignette { position: absolute; inset: 0; width: 100%; height: 100%; z-index: -2; }
+.seasons button::before {
+  content: ""; position: absolute; inset: 0; z-index: -1;
+  background: linear-gradient(105deg, #020a2240 12%, transparent 72%), linear-gradient(0deg, #010c2977, transparent 75%);
+}
+.seasons button b { font-size: 16px; font-weight: 600; letter-spacing: -0.035em; }
+.seasons button span { font-size: 12px; color: #f3f8ff; font-weight: 480; }
+.seasons button[aria-pressed="true"] b:after {
+  content: ""; position: absolute; bottom: 11px; right: 10px; width: 5px; height: 5px; border-radius: 50%;
+  background: #fff; box-shadow: 0 0 8px #cde8ff;
+}
+
+.reading dialog.calendar {
+  margin: auto auto 0; border-radius: 27px 27px 0 0; color: #eff6ff;
+  background: linear-gradient(161deg, #1d3251fa, #0d1b33fc 78%); width: min(100%, 454px); max-width: 100%;
+  max-height: calc(100dvh - max(env(safe-area-inset-top), 10px)); box-shadow: 0 -8px 54px #01081d57;
+  border: 1px solid #cfdeff38; text-shadow: none; pointer-events: auto;
+}
+.calendar::backdrop { background: linear-gradient(180deg, #06102729, #0610277d); backdrop-filter: blur(3px); }
+.calendar-inside { padding: 11px clamp(16px, 5vw, 23px) max(11px, env(safe-area-inset-bottom)); }
+.date-head, .month-row, .date-footer { display: flex; align-items: center; justify-content: space-between; }
+.date-head { margin-bottom: 10px; gap: 10px; }
+.date-head h2 { font-size: 19px; font-weight: 600; white-space: nowrap; }
+.date-head span {
+  font-size: 13px; flex: 1; color: #bdcce5; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.date-head .close { margin-right: -10px; }
+.calendar .seasons button { height: clamp(53px, 7.4svh, 66px); }
+.month-row { margin: 11px -6px 6px; }
+.month-row button { width: 44px; }
+.month-row div { display: flex; gap: 9px; }
+.month-row label {
+  display: flex; align-items: center; position: relative; height: 44px; gap: 4px; padding: 0 4px;
+  border-radius: 9px; cursor: pointer; font-size: 17px; font-weight: 550;
+}
+.month-row label:has(:focus-visible) { outline: 2px solid #ffe3a3; }
+.month-row label svg { width: 14px; height: 14px; color: #bacfe9; }
+
+.dates, .week { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); text-align: center; }
+.week { padding-bottom: 6px; color: #96afce; font-size: 12px; }
+.dates button {
+  font-size: 15px; height: clamp(40px, 5.7svh, 48px); min-height: 40px; font-weight: 420; border-radius: 45%;
+}
+.week span:first-child, .dates button:nth-child(7n + 1) { color: #ffaba9; }
+.week span:last-child, .dates button:nth-child(7n) { color: #9bc8ff; }
+.dates button span {
+  position: relative; display: grid; place-items: center; width: min(100%, 36px); aspect-ratio: 1/1;
+  border-radius: 50%;
+}
+.dates button[aria-pressed="true"] span {
+  background: #eff6ff; color: #142540; font-weight: 650; box-shadow: 0 3px 12px #07172a34;
+}
+.dates button[aria-current="date"] span::before {
+  content: ""; display: block; position: absolute; left: calc(50% - 2px); bottom: 2px; width: 4px;
+  height: 4px; border-radius: 50%; background: currentColor;
+}
+.dates button:focus-visible { outline-offset: -2px; border-radius: 50%; }
+.date-footer {
+  margin-top: 9px; border-top: 1px solid #f6faff1f; padding-top: 6px; font-size: 12px; color: #a8bdd7;
+}
+.date-footer button { font-size: 14px; margin-left: -5px; padding: 0 5px; color: #eff6ff; font-weight: 600; }
+.date-head span b { font-weight: inherit; }
+.calendar button:disabled { cursor: default; }
+.date-footer span { word-break: keep-all; }
+
+@media (hover: hover) {
+  .seasons button:hover { filter: brightness(1.15); }
+  .dates button[aria-pressed="false"]:hover span { background: #ffffff19; }
+  .month-row button:hover, .calendar-open:hover { background: #ffffff1a; }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .seasons button { transition: transform 0.14s, filter 0.2s; }
+  .calendar[open] { animation: sheet-in 0.24s cubic-bezier(0.12, 0.8, 0.22, 1); }
+  @keyframes sheet-in {
+    from { opacity: 0.6; transform: translateY(25px); }
+    to { opacity: 1; transform: none; }
+  }
+}
+
+@media (min-width: 560px) and (min-height: 600px) {
+  .reading dialog.calendar { margin: auto; border-radius: 26px; }
+}
+
+@media (max-width: 385px) {
+  .seasons button b { font-size: 15px; }
+}
+
+@media (max-width: 340px) {
+  .calendar-inside { padding-left: 11px; padding-right: 11px; }
+  .seasons button { padding-left: 9px; }
+}
+
+@media (max-height: 710px) {
+  .reading { top: calc(var(--top) + 61px); }
+  .reading time { margin: 4px 0 6px -0.045em; }
+  .controls .seasons { margin-bottom: 6px; }
+  .seasons button { height: 53px; gap: 0; }
+  .seasons button span { font-size: 11px; }
+  .date-head { margin-bottom: 6px; }
+  .month-row { margin-top: 6px; margin-bottom: 4px; }
+  .calendar-inside { padding-top: 6px; }
+  .dates button { height: 41px; }
+  .date-footer { margin-top: 2px; padding-top: 2px; }
+}
+
+@media (max-height: 500px) {
+  .reading { top: calc(var(--top) + 48px); }
+  .reading time { margin-top: 0; }
+  .calendar-open { font-size: 13px; }
+  .date-head { margin-bottom: 3px; }
+  .calendar-inside { padding: 3px 18px 10px; }
+  .date-footer { padding-top: 0; }
+  .controls .seasons { grid-column: 1/-1; max-width: 326px; margin-bottom: 4px; }
+  .seasons button, .calendar .seasons button {
+    height: 44px; flex-direction: row; align-items: center; justify-content: flex-start; gap: 5px;
+  }
+  .seasons button[aria-pressed="true"] b:after { display: none; }
+  .controls { row-gap: 0; }
+  .controls .hint { font-size: 11px; }
+  .controls .seasons button { padding: 0 5px; justify-content: center; gap: 3px; }
+  .controls .seasons button b { font-size: 13px; }
+  .controls .seasons button span { font-size: 11px; }
+}
+
+@media (max-height: 400px) and (min-width: 530px) {
+  .controls .seasons { position: absolute; bottom: calc(100% + 8px); right: 0; width: 57%; }
+  .controls .hint { left: 42%; right: 1%; bottom: calc(100% + 58px); }
+  .reading .date { display: inline-flex; }
+}
+
+@media (max-height: 350px) {
+  .reading { flex-direction: column; gap: 1px; align-items: flex-start; }
+  .controls .hint { display: none; }
+  .reading time { font-size: 36px; }
+}
+
+@media (max-width: 360px) {
+  .date-footer span { font-size: 11px; }
+}
+
+@media (min-width: 530px) and (max-height: 540px) {
+  .reading dialog.calendar {
+    width: min(98vw, 740px); margin: auto; border-radius: 22px; max-height: calc(100dvh - 6px);
+  }
+  .calendar-inside {
+    display: grid; grid-template-columns: minmax(0, 0.9fr) minmax(0, 1.6fr);
+    grid-template-rows: 44px 24px auto; column-gap: clamp(15px, 4vw, 28px);
+    padding: 6px max(12px, env(safe-area-inset-right)) 6px max(12px, env(safe-area-inset-left));
+  }
+  .date-head { grid-area: 1/1; gap: 7px; margin: 0; }
+  .date-head h2 { font-size: 16px; }
+  .date-head .close { margin-right: -6px; }
+  .date-head span { font-size: 12px; }
+  .date-head span b { font-weight: 450; }
+  .calendar .seasons {
+    grid-area: 2/1/4; align-self: center; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 7px;
+    margin-bottom: 48px;
+  }
+  .calendar .seasons button {
+    flex-direction: column; align-items: flex-start; height: clamp(48px, 19dvh, 74px);
+    justify-content: center; gap: 0;
+  }
+  .calendar .month-row { grid-area: 1/2; margin: 0; }
+  .calendar .week { grid-area: 2/2; padding: 5px 0; }
+  .calendar .dates { grid-area: 3/2; }
+  .calendar .dates button {
+    min-height: 28px; height: clamp(28px, calc((100dvh - 96px) / 6), 45px); font-size: 14px;
+  }
+  .calendar .dates button span { width: auto; height: min(100%, 34px); }
+  .calendar .date-footer { grid-area: 3/1; align-self: end; justify-content: center; margin: 0; padding: 0; }
+  .date-footer span { display: none; }
+  .calendar .date-warning { grid-area: 4/1/5/-1; padding: 0; margin: 0; font-size: 11px; }
+}
+
+@media (min-width: 530px) and (max-width: 640px) and (max-height: 540px) {
+  .calendar .date-head span { font-size: 0; }
+  .calendar .date-head span b { font-size: 12px; }
+}
+
+@media (max-height: 300px) and (min-width: 530px) {
+  .calendar-inside { grid-template-rows: 40px 21px auto; padding-block: 2px; }
+  .calendar .dates button { height: clamp(26px, calc((100dvh - 80px) / 6), 35px); }
+  .calendar .seasons button { height: 45px; }
+  .calendar .date-footer button { min-height: 39px; }
+  .calendar .month-row button, .calendar .month-row label { min-height: 40px; height: 40px; }
+  .calendar .seasons { margin-bottom: 41px; }
+}
