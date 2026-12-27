@@ -7,12 +7,12 @@ import { clockAt, type SkyData } from "@/lib/sky-time";
 export type Place = Pick<SkyPlace, "lat" | "lng" | "name"> & Partial<Pick<SkyPlace, "id" | "zone" | "area">>;
 type Reading = { place: Place; data: SkyData | null; stale: boolean };
 
-const ansan: Place = { lat: 37.32, lng: 126.83, name: "안산" };
+const ansan: Place = { id: 8393792, lat: 37.32, lng: 126.83, name: "안산" };
 const tenMinutes = 600_000;
 const fallbackZone = "Asia/Seoul";
 
-export function useSky() {
-  const [place, setPlace] = useState(ansan);
+export function useSky(initial?: SkyPlace) {
+  const [place, setPlace] = useState<Place>(initial && initial.id !== ansan.id ? initial : ansan);
   const [reading, setReading] = useState<Reading | null>(null);
   // Keep only the last successful custom zone in memory for offline retries.
   const [lastZone, setLastZone] = useState<{ place: Place; zone: string } | null>(null);
@@ -109,7 +109,7 @@ export function useSky() {
     };
   }, [place, version, calendarDay]);
 
-  function locate() {
+  function locate(onSuccess: () => void) {
     if (!navigator.geolocation) {
       setNotice("이 브라우저에서는 현재 위치를 확인할 수 없어요.");
       return;
@@ -119,6 +119,7 @@ export function useSky() {
     setNotice("");
     navigator.geolocation.getCurrentPosition(position => {
       if (id !== locationRequest.current.id) return;
+      onSuccess();
       setPlace({
         lat: +position.coords.latitude.toFixed(2),
         lng: +position.coords.longitude.toFixed(2),
@@ -142,7 +143,7 @@ export function useSky() {
   function selectPlace(next?: SkyPlace) {
     cancelLocate();
     setNotice("");
-    if (!next || (next.lat === ansan.lat && next.lng === ansan.lng)) {
+    if (!next || next.id === ansan.id) {
       setPlace(ansan);
       return;
     }

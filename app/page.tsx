@@ -3,7 +3,11 @@
 import { useEffect, useMemo, useRef, useState, type PointerEvent } from "react";
 import "./globe.css";
 import "./calendar.css";
+import "./share.css";
 import Icon from "@/components/SkyIcon";
+import SkyEntrance from "@/components/SkyEntrance";
+import ShareSky from "@/components/ShareSky";
+import type { SharedSky } from "@/lib/sky-link";
 import SkyCalendar from "@/components/SkyCalendar";
 import SeasonShortcuts from "@/components/SeasonShortcuts";
 import SkyShader from "@/components/SkyShader";
@@ -49,8 +53,12 @@ function Timeline({ minute, rise, set, change, label, polar }: {
 }
 
 export default function Home() {
+  return <SkyEntrance>{(sky, hash) => <SkyView key={hash} initial={sky} />}</SkyEntrance>;
+}
+
+function SkyView({ initial }: { initial: SharedSky | null }) {
   const { name, place, clock, zone, deviceZone, data, times, local, state,
-    locating, notice, locate, cancelLocate, selectPlace, isDefault, isDevice, retry } = useSky();
+    locating, notice, locate, cancelLocate, selectPlace, isDefault, isDevice, retry } = useSky(initial?.place);
   const [searchSession, setSearchSession] = useState(0);
   const [globeOpen, setGlobeOpen] = useState(false);
   const [nightMap, setNightMap] = useState(false);
@@ -60,10 +68,11 @@ export default function Home() {
   const [loadFailed, setLoadFailed] = useState(false);
   const launch = useRef<HTMLButtonElement>(null);
   const back = useRef<HTMLButtonElement>(null);
-  const [guides, setGuides] = useState(false);
-  const [selection, select] = useState<Selection>(null);
-  const [pinned, setPinned] = useState<string | null>(null);
-  const [touched, setTouched] = useState(false);
+  const [guides, setGuides] = useState(initial?.guides ?? false);
+  const [selection, select] = useState<Selection>(initial?.minute ?? null);
+  const [pinned, setPinned] = useState<string | null>(initial?.date ?? null);
+  const [received, setReceived] = useState(initial !== null);
+  const [touched, setTouched] = useState(initial !== null);
   const gesture = useRef<Gesture | null>(null);
   const viewpoint = useRef<ViewOffset>([0, 0]);
   const dialog = useRef<HTMLDialogElement>(null);
@@ -87,7 +96,8 @@ export default function Home() {
   const preview = selected?.minute ?? requested;
   const minute = preview ?? local.minute;
   const live = preview === null;
-  const instant = selected?.instant ?? (clock ? Math.floor(clock.getTime() / 60000) * 60000 : null);
+  const instant = received && initial ? initial.instant
+    : selected?.instant ?? (clock ? Math.floor(clock.getTime() / 60000) * 60000 : null);
   const observer = useMemo(() => instant === null ? null : {
     lat: place.lat, lng: place.lng, instant,
   }, [instant, place]);
@@ -99,13 +109,23 @@ export default function Home() {
   const loading = (!sky || unconfirmedZone) && state === "pending";
   const example = deviceZone ? "기기 시간 · 예시" : "예시 하늘";
   const status = unconfirmedZone ? (loading ? "시간대 확인 중 · 기기 시각" : "기기 시각 · 예시 하늘")
-    : invalidDate ? "이 지역에 없는 날짜예요" : sky ? "맑은 하늘 미리보기"
+    : invalidDate ? "이 지역에 없는 날짜예요"
+    : sky ? (received ? "공유받은 하늘 · 맑음 예시" : "맑은 하늘 미리보기")
     : loading ? "하늘을 불러오는 중" : state === "example" ? example
-    : state === "stale" ? "이전 날씨" : !live ? "미리보기" : "";
+    : state === "stale" ? "이전 날씨" : received ? "공유받은 하늘" : !live ? "미리보기" : "";
   const weather = !live && !data?.hours.length ? "" : moment.weather;
+
+  function leaveSharedSky() {
+    if (!received) return;
+    setReceived(false);
+    if (window.location.hash.startsWith("#sky=")) {
+      window.history.replaceState(null, "", window.location.pathname);
+    }
+  }
 
   function pickDay(value: string) {
     if (!dayTimeline(value, zone)) return false;
+    leaveSharedSky();
     setPinned(value);
     // Only the displayed minute skips a DST gap. Keep the requested wall
     // time so it returns on the next date where it exists.
@@ -115,6 +135,7 @@ export default function Home() {
   }
 
   function choose(value: Selection) {
+    leaveSharedSky();
     setTouched(true);
     if (value === null || invalidDate) setPinned(null);
     // A dated sky keeps the chosen wall time when the user changes cities.
@@ -133,7 +154,7 @@ export default function Home() {
     // A normal visit still starts on the sky. Only explicit globe links
     // enter the location picker on first load.
     const mode = new URLSearchParams(window.location.search).get("globe");
-    if (mode !== "1" && mode !== "2") return;
+    if (initial || (mode !== "1" && mode !== "2")) return;
     const start = requestAnimationFrame(() => {
       if (!dialog.current || dialog.current.open) return;
       direct.current = true;
@@ -142,7 +163,7 @@ export default function Home() {
       dialog.current.showModal();
     });
     return () => cancelAnimationFrame(start);
-  }, []);
+  }, [initial]);
 
   useEffect(() => {
     if (globeOpen) {
@@ -168,6 +189,7 @@ export default function Home() {
   }
 
   function visit(target?: SkyPlace) {
+    leaveSharedSky();
     selectPlace(target);
     if (!pinned || invalidDate) choose(null);
     dialog.current?.close();
@@ -218,9 +240,13 @@ export default function Home() {
       </header>
 
       <section className="reading" aria-label="선택한 시간의 하늘">
-        {date && <SkyCalendar date={date} today={local.date} place={deviceZone ? "기기 시각" : name}
-          minute={requested ?? firstNight}
-          south={place.lat < 0} onPick={pickDay} onNow={() => choose(null)} />}
+        {date && <div className="date-row">
+          <SkyCalendar date={date} today={local.date} place={deviceZone ? "기기 시각" : name}
+            minute={requested ?? firstNight}
+            south={place.lat < 0} onPick={pickDay} onNow={() => choose(null)} />
+          {!invalidDate && instant !== null && <ShareSky cityId={place.id} name={name}
+            date={date} minute={minute} instant={instant} guides={guides} />}
+        </div>}
         <time dateTime={date ? date + "T" + timeLabel(minute) : undefined}>
           {date || !live ? timeLabel(minute) : "--:--"}
         </time>
@@ -293,7 +319,10 @@ export default function Home() {
             <button className="choice" aria-pressed={isDefault} onClick={() => visit()}>
               <Icon name="pin" />안산 <small>기본 위치</small></button>
             <button className="choice" aria-pressed={isDevice} disabled={locating}
-              onClick={() => { if (!pinned || invalidDate) choose(null); locate(); }}>
+              onClick={() => locate(() => {
+                if (!pinned || invalidDate) choose(null);
+                else leaveSharedSky();
+              })}>
               <Icon name="locate" />{locating ? "위치를 확인하고 있어요" : "현재 위치 사용"}
             </button>
             <p role="status" className="notice">{notice}</p>
