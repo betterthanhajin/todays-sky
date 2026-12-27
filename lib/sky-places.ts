@@ -98,6 +98,15 @@ function catalogue() {
   });
 }
 
+export function placeQueryId(params: URLSearchParams) {
+  const value = params.get("id");
+  return params.size === 1 && value && /^[1-9]\d{0,7}$/.test(value) ? Number(value) : null;
+}
+
+export async function findPlaceById(id: number) {
+  return (await catalogue()).find(entry => entry.place.id === id)?.place ?? null;
+}
+
 export async function findPlaces(raw: string): Promise<SkyPlace[]> {
   const query = queryText(raw);
   if (!query) return [];
